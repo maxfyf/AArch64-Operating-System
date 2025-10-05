@@ -14,7 +14,8 @@ void main() {
         smp_init();
         uart_init();
         printk_init();
-        /* initialize kernel memory allocator */
+        
+	// Initialize kernel memory allocator.
         kinit();
         arch_fence();
 
