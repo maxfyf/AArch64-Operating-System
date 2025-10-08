@@ -5,7 +5,7 @@
 #include <common/list.h>
 #include <driver/memlayout.h>
 #include <kernel/mem.h>
-// #include <kernel/printk.h>
+#include <kernel/printk.h>
 #define MAXPAGE P2N(PHYSTOP) - P2N(EXTMEM)
 #define MAPLEN (MAXPAGE + 7) >> 3
 
@@ -15,29 +15,32 @@ extern char end[];
 int page_num;
 int bitmap_len;
 char bitmap[MAPLEN];
-int prev_page;
+u64 prev_page;
 SpinLock lock;
 typedef struct Node {
     ListNode linker;
     int index;
 }Node;
 Node* inverted_index[8];
-Node* attribute_index_offset[MAXPAGE][8];
+typedef struct Bitmap {
+    char bitmap[32];
+}Bitmap;
 int max_nodes;
 int node_cnt;
 Node* new_node_ptr;
+void* start;
 
 void kinit() {
     init_rc(&kalloc_page_cnt);
-    page_num = (int)(P2N(PHYSTOP) - (((u64)end & ~(u64)PAGE_SIZE) == 0 ? P2N((u64)end) : (P2N((u64)end) + 1)));
+    page_num = (int)(P2N(PHYSTOP) - (P2N((u64)end) - 1));
     bitmap_len = (page_num + 7) >> 3;
     max_nodes = (int)(PAGE_SIZE / sizeof(Node));
     memset(bitmap, 0xFF, MAPLEN);
     prev_page = 0;
     memset(inverted_index, 0, 8 * 8);
-    memset(attribute_index_offset, 0, MAXPAGE * 8 * sizeof(Node*));
     node_cnt = max_nodes;
     new_node_ptr = NULL;
+    start = (void*)((((u64)end  >> 12) + 1) << 12);
     init_spinlock(&lock);
 }
 
@@ -47,10 +50,10 @@ void* kalloc_page() {
     increment_rc(&kalloc_page_cnt);
     while(bitmap[prev_page >> 3] && ((1 << (prev_page & 7)) == 0))
 	prev_page = (prev_page + 1) % page_num;
-    int present_page = prev_page;
+    u64 present_page = prev_page;
     bitmap[present_page >> 3] -= 1 << (present_page & 7);
     prev_page = (prev_page + 1) % page_num;
-    void* page_ptr = (void*)P2K((void*)end + present_page * PAGE_SIZE);
+    void* page_ptr = (void*)((u64)start + present_page * PAGE_SIZE);
 
     release_spinlock(&lock);
     return page_ptr;
@@ -60,7 +63,7 @@ void kfree_page(void* p) {
     acquire_spinlock(&lock);
 
     decrement_rc(&kalloc_page_cnt);
-    int present_page = (int)((K2P(p) - (u64)end) / PAGE_SIZE);
+    int present_page = (int)((K2P(p) - (u64)start) / PAGE_SIZE);
     bitmap[present_page >> 3] += 1 << (present_page & 7);
     
     release_spinlock(&lock);
@@ -69,12 +72,56 @@ void kfree_page(void* p) {
 Node* alloc_node() {
     if(node_cnt == max_nodes) {
         new_node_ptr = (Node*)K2P(kalloc_page());
-	node_cnt = 1;
-	return new_node_ptr;
+        node_cnt = 1;
+        return new_node_ptr;
     } else {
         new_node_ptr++;
-	node_cnt++;
-	return new_node_ptr;
+        node_cnt++;
+        return new_node_ptr;
+    }
+}
+
+void init_page(void* p, int index) {
+    acquire_spinlock(&lock);
+
+    Bitmap* bits = (Bitmap*)K2P(p);
+    bits -> bitmap[31] = 0x3F;
+    for(int i = 30; i >= 0; i--) bits -> bitmap[i] = 0xFF;
+    for(int power = 5; power < 12; power++) {
+        Node *node_ptr = alloc_node();
+        node_ptr -> index = index;
+        insert_into_list(&lock, (ListNode*)inverted_index[power - 4], (ListNode*)node_ptr);
+    }
+
+    release_spinlock(&lock);
+}
+
+char available_power(char bits[32]) {
+    char s = 0;
+    int cnt = 0;
+    for(int i = 0; i < 32; i++)
+	for(int j = 0; j < 8; j++) {
+	    if(bits[i] & (1 << j)) {
+                cnt++;
+	    } else {
+	        if(cnt) s |= (char)cnt;
+		cnt = 0;
+	    }
+	}
+    return s;
+}
+
+void update_inverted_index(char prev, char present, int index) {
+    for(int i = 0; i < 8; i++) {
+	if(prev & ~present & (1 << i)) {
+	    ListNode *p = (ListNode*)inverted_index[i];
+	    while(((Node*)p) -> index != index) p = p -> next;
+	    detach_from_list(&lock, p);
+	} else if(~prev & present & (1 << i)) {
+	    Node *p = alloc_node();
+	    p -> index = index;
+	    insert_into_list(&lock, (ListNode*)inverted_index[i], (ListNode*)p);
+	}
     }
 }
 
@@ -88,79 +135,87 @@ void* kalloc(unsigned long long size) {
     if((size + 8) ^ (1 << power)) power++;
     int vacant_power = power;
     while(vacant_power < 12 && inverted_index[vacant_power - 4] == NULL) vacant_power++;
+    int index;
     if(vacant_power == 12) {
 	void* page_ptr = kalloc_page();
-        int index = (int)((K2P(page_ptr) - (u64)end) / PAGE_SIZE);
-	int* size_ptr = (int*)(K2P(page_ptr) + 4);
-	*size_ptr = power;
-	while(power < 12) {
-	    if(!attribute_index_offset[index][power - 4]) {
-	        Node *node_ptr = alloc_node();
-		node_ptr -> index = index;
-		insert_into_list(&lock, (ListNode*)inverted_index[power - 4], (ListNode*)node_ptr);
-	    }
-	    Node *offset_ptr = alloc_node();
-	    offset_ptr -> index = (1 << power);
-            insert_into_list(&lock, (ListNode*)attribute_index_offset[index][power - 4], (ListNode*)offset_ptr);
-            power++;
-	}
-	return page_ptr + 8;
+        index = (int)((K2P(page_ptr) - (u64)start) / PAGE_SIZE);
+	init_page(page_ptr, index);
+	vacant_power = (power == 4 ? 5 : power);
     } else {
-	int index = ((Node*)inverted_index[vacant_power - 4]) -> index;
-	int offset = attribute_index_offset[index][vacant_power - 4] -> index;
-	void* ptr = (void*)end + index * PAGE_SIZE + offset;
-        int* size_ptr = (int*)(ptr + 4);
-	*size_ptr = power;
-	while(power < vacant_power) {
-	    if(!attribute_index_offset[index][power - 4]) {
-	        Node *node_ptr = alloc_node();
-		node_ptr -> index = index;
-		insert_into_list(&lock, (ListNode*)inverted_index[power - 4], (ListNode*)node_ptr);
-	    }
-	    Node *offset_ptr = alloc_node();
-	    offset_ptr -> index = offset + (1 << power);
-	    insert_into_list(&lock, (ListNode*)attribute_index_offset[index][power - 4], (ListNode*)offset_ptr);
-	    power++;
-	}
-	detach_from_list(&lock, (ListNode*)attribute_index_offset[index][vacant_power - 4]);
-	if(!attribute_index_offset[index][vacant_power - 4]) detach_from_list(&lock, (ListNode*)inverted_index[vacant_power - 4]);
-	return (void*)P2K(ptr + 8);
+	index = ((Node*)inverted_index[vacant_power - 4]) -> index;
     }
+    void* ptr = start + index * PAGE_SIZE;
+    int step_cnt = 0;
+    int vacancy_cnt = 0;
+    char bits[32];
+    for(int k = 0; k < 32; k++) bits[k] = ((Bitmap*)ptr) -> bitmap[k];
+    int i, j;
+    int target = 1 << (power - 4);
+    for(i = 0; i < 32; i++) {
+	for(j = 0; j < 8; j++) {
+	    if(bits[i] & (1 << j)) {
+                vacancy_cnt++;
+	    } else {
+	        vacancy_cnt = 0;
+	    }
+	    step_cnt++;
+	    if(vacancy_cnt == target) break;
+	}
+	if(vacancy_cnt == target) break;
+    }
+    int offset = PAGE_SIZE - (step_cnt << 4);
+    char prev_state, present_state;
+    prev_state = available_power(bits);
+    while(target) {
+	bits[i] -= (1 << j);
+	j--;
+	if(j == -1) {
+	    j = 7;
+	    i--;
+	}
+	target--;
+    }
+    for(int k = 0; k < 32; k++) ((Bitmap*)ptr) -> bitmap[k] = bits[k];
+    present_state = available_power(bits);
+    update_inverted_index(prev_state, present_state, index);
+    ptr += (u64)offset + 8;
+    return (void*)P2K(ptr);
 }
 
-Node* has_buddy(Node *list, int offset, int power) {
-    Node *p = list;
-    while(((ListNode*)p) -> next != (ListNode*)list) {
-	if(p -> index == offset - (1 << power) || p -> index == offset + (1 << power)) return p;
-	p = (Node*)(((ListNode*)p) -> next);
-    }
-    return NULL;
+bool is_init_state(char bitmap[32])
+{
+    if(bitmap[31] != 0x3F) return false;
+    for(int i = 30; i >= 0; i--) if(bitmap[i] != 0xFF) return false;
+    return true;
 }
 
 void kfree(void* ptr) {
     int* size_ptr = (int*)(K2P(ptr) - 4);
     int power = *size_ptr;
-    int index = (int)((K2P(ptr) - 8 - (u64)end) / PAGE_SIZE);
-    int offset = (int)(K2P(ptr) - 8 - (u64)end - index * PAGE_SIZE);
-    Node* buddy;
-    while(power < 12 && (buddy = has_buddy(attribute_index_offset[index][power - 4], offset, power))) {
-	attribute_index_offset[index][power - 4] = buddy;
-        detach_from_list(&lock, (ListNode*)attribute_index_offset[index][power - 4]);
-	if(!attribute_index_offset[index][power - 4]) detach_from_list(&lock, (ListNode*)inverted_index[power - 4]);
-	offset = buddy -> index < offset ? buddy -> index : offset;
-	power++;
-    }
-    if(power < 12) {
-	if(!attribute_index_offset[index][power - 4]) {
-            Node *node_ptr = alloc_node();
-	    node_ptr -> index = index;
-            insert_into_list(&lock, (ListNode*)inverted_index[power - 4], (ListNode*)node_ptr);
+    int index = (int)((K2P(ptr) - 8 - (u64)start) / PAGE_SIZE);
+    int offset = (int)(K2P(ptr) - 8 - (u64)start - index * PAGE_SIZE);
+    int step_cnt = (PAGE_SIZE - offset) >> 4;
+    char bits[32];
+    for(int k = 0; k < 32; k++) bits[k] = ((Bitmap*)ptr) -> bitmap[k];
+    int i = step_cnt >> 3, j = step_cnt & 7;
+    int target = 1 << (power - 4);
+    char prev_state, present_state;
+    prev_state = available_power(bits);
+    while(target) {
+	bits[i] -= (1 << j);
+	j--;
+	if(j == -1) {
+	    j = 7;
+	    i--;
 	}
-	Node *offset_ptr = alloc_node();
-	offset_ptr -> index = offset;
-	insert_into_list(&lock, (ListNode*)attribute_index_offset[index][power - 4], (ListNode*)offset_ptr);
+	target--;
+    }
+    if(!is_init_state(bits)) {
+	for(int k = 0; k < 32; k++) ((Bitmap*)ptr) -> bitmap[k] = bits[k];
+	present_state = available_power(bits);
+	update_inverted_index(prev_state, present_state, index);
     } else {
-	void* page_ptr = (void*)P2K((void*)end + index * PAGE_SIZE);
+	void* page_ptr = (void*)P2K(start + index * PAGE_SIZE);
         kfree_page(page_ptr);
     }
 }
