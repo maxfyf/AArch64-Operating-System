@@ -48,13 +48,10 @@ void kalloc_test() {
     if (kalloc_page_cnt.count != r)
         FAIL("FAIL: kalloc_page_cnt %d -> %lld\n", r, kalloc_page_cnt.count);
     SYNC(3)
-    printk("part3 start!\n");
     for (int j = 0; j < 10000;) {
-	printk("j = %d\n", j);
         if (j < 1000 || rand() > RAND_MAX / 16 * 7) {
             int z = 0;
             int r = rand() & 255;
-	    printk("r = %d\n", r);
             if (r < 127) {  // [17,64]
                 z = rand() % 48 + 17;
                 z = round_up((u64)z, 4ll);
@@ -70,11 +67,8 @@ void kalloc_test() {
                 z = rand() % 1528 + 513;
                 z = round_up((u64)z, 8ll);
             }
-	    printk("z = %d\n", z);
             sz[i][j] = z;
-	    printk("%d size to be allocated\n", z);
             p[i][j] = kalloc(z);
-	    printk("%p size %d allocated\n\n", p[i][j], sz[i][j]);
             u64 q = (u64)p[i][j];
             if (p[i][j] == NULL || ((z & 1) == 0 && (q & 1) != 0) ||
                 ((z & 3) == 0 && (q & 3) != 0) ||
@@ -84,21 +78,17 @@ void kalloc_test() {
             j++;
         } else {
             int k = rand() % j;
-	    printk("k = %d\n", k);
             if (p[i][k] == NULL)
                 FAIL("FAIL: block[%d][%d] null\n", i, k);
             int m = (i ^ sz[i][k]) & 255;
             for (int t = 0; t < sz[i][k]; t++)
                 if (((u8 *)p[i][k])[t] != m)
                     FAIL("FAIL: block[%d][%d] wrong\n", i, k);
-	    printk("%p to be freed\n", p[i][k]);
             kfree(p[i][k]);
-	    printk("%p freed\n", p[i][j]);
             p[i][k] = p[i][--j];
             sz[i][k] = sz[i][j];
         }
     }
-    printk("part3 okay!\n");
     SYNC(4)
     if (cpuid() == 0) {
         i64 z = 0;
