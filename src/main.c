@@ -35,16 +35,13 @@ void main()
         kinit();
 
         /* initialize sched */
-        init_sched();
+	init_sched();
 
         /* initialize kernel proc */
-        init_kproc();
+	init_kproc();
 
         smp_init();
 
-	// Initialize kernel memory allocator.
-        kinit();
-        
         // Set a flag indicating that the secondary CPUs can start executing.
         boot_secondary_cpus = true;
     } else {

@@ -6,18 +6,24 @@
 #include <common/rbtree.h>
 
 enum procstate { UNUSED, RUNNABLE, RUNNING, SLEEPING, ZOMBIE };
+typedef struct QNode QNode;
 
 typedef struct UserContext {
     // TODO: customize your trap frame
+    u64 spsr, elr;
+    u64 x[18];
 } UserContext;
 
 typedef struct KernelContext {
     // TODO: customize your context
+    u64 lr, x0, x1;
+    u64 x[11];    //x19~29
 } KernelContext;
 
 // embeded data for procs
 struct schinfo {
     // TODO: customize your sched info
+    QNode* qnode;
 };
 
 typedef struct Proc {
@@ -35,6 +41,11 @@ typedef struct Proc {
     UserContext *ucontext;
     KernelContext *kcontext;
 } Proc;
+
+struct QNode {
+    ListNode linker;
+    Proc* proc;
+};
 
 void init_kproc();
 void init_proc(Proc *);
