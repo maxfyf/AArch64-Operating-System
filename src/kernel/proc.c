@@ -5,6 +5,7 @@
 #include <common/list.h>
 #include <common/string.h>
 #include <kernel/printk.h>
+#define PTNODE_OFFSET 0x38
 
 Proc root_proc;
 
@@ -65,11 +66,13 @@ void set_parent(Proc *proc, Proc *parent)
     //printk("set_parent start\n");
     proc -> parent = parent;
     init_list_node(&(proc -> ptnode));
-    if((parent -> children).next != NULL && (parent -> children).prev != NULL)
-        _insert_into_list(&(parent -> children), &(proc -> ptnode));
-    else
+    if((parent -> children).next != NULL && (parent -> children).prev != NULL) {
+        _insert_into_list((parent -> children).next, &(proc -> ptnode));
+        parent -> children = proc -> ptnode;
+    } else {
 	parent -> children = proc -> ptnode;
-    proc -> ptnode = parent -> children;
+    }
+    //printk("child addr %llx, next = %llx, prev = %llx\n", (u64)proc, (u64)((parent->children).next), (u64)((parent->children).prev));
     //printk("set_parent end\n");
 }
 
@@ -131,13 +134,17 @@ int wait(int *exitcode)
     printk("halting\n");
     acquire_spinlock(&plock);
     printk("halt end\n");
+    //printk("parent of zombie check: id = %d\n", p -> pid);
 
     Proc* child = NULL;
     printk("find zombie child start\n");
-    _for_in_list(child_iter, &(p -> children))
-    {
-        if(is_zombie(child = (Proc*)((void*)child_iter - sizeof(Semaphore) - sizeof(enum procstate) - 2 * sizeof(int) - 2 * sizeof(bool)))) {
-	    p -> children = *child_iter;
+    /*_for_in_list(child_iter, (p -> children).next) {
+	if(child_iter == NULL) break;
+	child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+	printk("child proc addr = %llx, id = %d, state = %d\n", (u64)child, child->pid, child->state);
+    }*/
+    _for_in_list(child_iter, (p -> children).next) {
+        if(is_zombie(child = (Proc*)((void*)child_iter - PTNODE_OFFSET))) {
 	    printk("zombie child found\n");
 	    break;
 	}
@@ -145,7 +152,14 @@ int wait(int *exitcode)
     printk("child addr = %llx\n", (u64)child);
     if(exitcode) *exitcode = child -> exitcode;
     printk("set exitcode ok\n");
-    _detach_from_list(&(p -> children));
+    if((child -> ptnode).next == &(child -> ptnode) && (child -> ptnode).prev == &(child -> ptnode)) {
+	(p -> children).next = NULL;
+	(p -> children).prev = NULL;
+    } else {
+	ListNode* next_ptnode = (child -> ptnode).next;
+        _detach_from_list(&(child -> ptnode));
+	p -> children = *next_ptnode;
+    }
     printk("remove child from childlist ok\n");
     int pid = child -> pid;
     printk("pid ok\n");
@@ -177,8 +191,8 @@ NO_RETURN void exit(int code)
     Proc* child;
     if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
     printk("adjust orphan start\n");
-    _for_in_list(child_iter, &(proc -> children)) {
-	child = (Proc*)((void*)child_iter - sizeof(Semaphore) - sizeof(enum procstate) - 2 * sizeof(int) - 2 * sizeof(bool));
+    _for_in_list(child_iter, (proc -> children).next) {
+	child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
 	printk("find child %llx\n", (u64)child);
 	init_list_node(&(child -> ptnode));
 	set_parent(child, &root_proc);
@@ -193,7 +207,6 @@ NO_RETURN void exit(int code)
     acquire_sched_lock();
     printk("turn into zombie start\n");
     sched(ZOMBIE);
-    printk("turn into zombie ok\n");
 
     PANIC(); // prevent the warning of 'no_return function returns'
 }
