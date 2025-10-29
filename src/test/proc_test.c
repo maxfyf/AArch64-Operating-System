@@ -122,8 +122,10 @@ static void proc_test_1()
     init_sem(&s6, 0);
     int pid[10];
     for (int i = 0; i < 10; i++) {
+	printk("about to create proc\n");
         auto p = create_proc();
         set_parent_to_this(p);
+	printk("about to start proc\n");
         pid[i] = start_proc(p, proc_test_1a, i);
     }
     for (int i = 0; i < 10; i++) {

@@ -32,14 +32,14 @@ void init_sched()
 Proc *thisproc()
 {
     // TODO: return the current process
-    printk("Core %lld: this_proc\n", cpuid());
+    //printk("Core %lld: this_proc\n", cpuid());
     return cpus[cpuid()].sched.thisproc;
 }
 
 void init_schinfo(struct schinfo *p, Proc *proc)
 {
     // TODO: initialize your customized schinfo for every newly-created process
-    printk("init_schinfo\n");
+    //printk("init_schinfo\n");
     p -> qnode = (QNode*)kalloc(sizeof(QNode));
     p -> qnode -> proc = proc;
 }
@@ -73,6 +73,7 @@ bool activate_proc(Proc *p)
     // if the proc->state is RUNNING/RUNNABLE, do nothing
     if(p -> state == RUNNING || p -> state == RUNNABLE) {
 	release_sched_lock();
+	printk("don't need to activate\n");
 	return false;
     }
     // if the proc->state if SLEEPING/UNUSED, set the process state to RUNNABLE and add it to the sched queue
@@ -91,7 +92,7 @@ static void update_this_state(enum procstate new_state)
 {
     // TODO: if you use template sched function, you should implement this routinue
     // update the state of current process to new_state, and modify the sched queue if necessary
-    printk("update_this_state\n");
+    //printk("update_this_state\n");
     thisproc() -> state = new_state;
 }
 
@@ -99,14 +100,14 @@ static Proc *pick_next()
 {
     // TODO: if using template sched function, you should implement this routinue
     // choose the next process to run, and return idle if no runnable process
-    printk("pick_next start\n");
+    //printk("pick_next start\n");
     if(queue_empty(pq)) {
-	printk("pick idle end\n");
+	//printk("pick idle end\n");
 	return cpus[cpuid()].sched.idle;
     } else {
 	Proc *p = ((QNode*)queue_front(pq)) -> proc;
 	queue_pop(pq);
-	printk("pick_next end\n");
+	//printk("pick_next end\n");
 	return p;
     }
 }
@@ -117,7 +118,7 @@ static void update_this_proc(Proc *p)
     // update thisproc to the choosen process
     
     // reset_clock(1000);
-    printk("update_this_proc\n");
+    //printk("update_this_proc\n");
     cpus[cpuid()].sched.thisproc = p;
 }
 
@@ -126,22 +127,22 @@ static void update_this_proc(Proc *p)
 // call with sched_lock
 void sched(enum procstate new_state)
 {
-    printk("sched\n");
+    printk("sched_start\n");
     auto this = thisproc();
     ASSERT(this->state == RUNNING);
-    printk("update_this_state %x\n", new_state);
+    //printk("update_this_state %x\n", new_state);
     update_this_state(new_state);
-    printk("pick_next\n");
+    //printk("pick_next\n");
     auto next = pick_next();
-    printk("update_this_proc %llx\n", (u64)next);
+    //printk("update_this_proc %llx\n", (u64)next);
     update_this_proc(next);
     ASSERT(next->state == RUNNABLE);
     next->state = RUNNING;
     if (next != this) {
-        printk("switch %llx\n", (u64)next);
+        //printk("switch %llx\n", (u64)next);
         swtch(next->kcontext, &this->kcontext);
     }
-    printk("release\n");
+    //printk("release\n");
     release_sched_lock();
     printk("sched_end\n");
 }

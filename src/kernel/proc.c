@@ -38,7 +38,6 @@ void init_proc(Proc *p)
     p -> pid = pcnt;
     pcnt++;
     init_sem(&(p -> childexit), 0);
-    init_list_node(&(p -> children));
     init_list_node(&(p -> ptnode));
     init_schinfo(&(p -> schinfo), p);
     p -> kstack = kalloc_page();
@@ -52,7 +51,6 @@ void init_proc(Proc *p)
 Proc *create_proc()
 {
     Proc *p = kalloc(sizeof(Proc));
-    printk("kalloc ok\n");
     init_proc(p);
     return p;
 }
@@ -61,10 +59,12 @@ void set_parent(Proc *proc, Proc *parent)
 {
     printk("set_parent start\n");
     proc -> parent = parent;
-    QNode *node = (QNode*)kalloc(sizeof(QNode));
-    node -> proc = proc;
-    _insert_into_list(&(parent -> children), (ListNode*)node);
-    proc -> ptnode = *((ListNode*)node);
+    init_list_node(&(proc -> ptnode));
+    if((parent -> children).next != NULL && (parent -> children).prev != NULL)
+        _insert_into_list(&(parent -> children), &(proc -> ptnode));
+    else
+	parent -> children = proc -> ptnode;
+    proc -> ptnode = parent -> children;
     printk("set_parent end\n");
 }
 
@@ -121,21 +121,19 @@ int wait(int *exitcode)
 	return -1;
     }
     printk("wait_sem result = %d\n", wait_sem(&(p -> childexit)));
-    QNode* childnode = NULL;
+    Proc* child = NULL;
     _for_in_list(child_iter, &(p -> children))
     {
-        if(is_zombie(((QNode*)child_iter) -> proc)) {
-	    childnode = (QNode*)child_iter;
+        if(is_zombie(child = (Proc*)((void*)child_iter - sizeof(Semaphore) - sizeof(enum procstate) - 2 * sizeof(int) - 2 * sizeof(bool)))) {
+	    p -> children = *child_iter;
 	    printk("zombie child found\n");
 	    break;
 	}
     }
-    printk("childnode addr = %llx\n", (u64)childnode);
-    Proc* child = ((QNode*)childnode) -> proc;
     printk("child addr = %llx\n", (u64)child);
     if(exitcode) *exitcode = child -> exitcode;
     printk("set exitcode ok\n");
-    _detach_from_list((ListNode*)childnode);
+    _detach_from_list(&(p -> children));
     printk("remove child from childlist ok\n");
     int pid = child -> pid;
     printk("pid ok\n");
@@ -162,12 +160,15 @@ NO_RETURN void exit(int code)
 
     Proc* proc = thisproc();
     proc -> exitcode = code;
-    acquire_sched_lock();
+
+    release_spinlock(&plock);
     post_sem(&(proc -> parent -> childexit));
+    acquire_spinlock(&plock);
+
     Proc* child;
-    _for_in_list(child_iter, &(proc->children)) {
-	child = ((QNode*)child_iter) -> proc;
-	kfree(&(child -> ptnode));
+    _for_in_list(child_iter, &(proc -> children)) {
+	child = (Proc*)((void*)child_iter - sizeof(Semaphore) - sizeof(enum procstate) - 2 * sizeof(int) - 2 * sizeof(bool));
+	init_list_node(&(child -> ptnode));
 	set_parent(child, &root_proc);
 	if(is_zombie(child)) {
 	    post_sem(&(root_proc.childexit));
@@ -176,6 +177,7 @@ NO_RETURN void exit(int code)
     
     release_spinlock(&plock);
 
+    acquire_sched_lock();
     sched(ZOMBIE);
 
     printk("exit end\n");
