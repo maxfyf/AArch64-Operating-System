@@ -18,6 +18,7 @@ static Semaphore s1, s2, s3, s4, s5, s6;
 
 static void proc_test_1b(u64 a)
 {
+    printk("proc test 1b start\n");
     switch (a / 10 - 1) {
     case 0:
         break;
@@ -48,11 +49,13 @@ static void proc_test_1b(u64 a)
         wait_sem(&s6);
         break;
     }
+    printk("proc test 1b ok\n");
     exit(a);
 }
 
 static void proc_test_1a(u64 a)
 {
+    printk("proc test 1a start\n");
     for (int i = 0; i < 10; i++) {
         auto p = create_proc();
         set_parent_to_this(p);
@@ -108,12 +111,13 @@ static void proc_test_1a(u64 a)
         ASSERT(s6.val == 0);
     } break;
     }
+    printk("proc test 1a ok\n");
     exit(a);
 }
 
 static void proc_test_1()
 {
-    printk("proc_test_1\n");
+    printk("proc_test_1 start\n");
     init_sem(&s1, 0);
     init_sem(&s2, 0);
     init_sem(&s3, 0);
@@ -122,18 +126,18 @@ static void proc_test_1()
     init_sem(&s6, 0);
     int pid[10];
     for (int i = 0; i < 10; i++) {
-	printk("about to create proc\n");
         auto p = create_proc();
         set_parent_to_this(p);
-	printk("about to start proc\n");
         pid[i] = start_proc(p, proc_test_1a, i);
     }
     for (int i = 0; i < 10; i++) {
         int code, id;
+	printk("wait id start\n");
         id = wait(&code);
         ASSERT(pid[code] == id);
         printk("proc %d exit\n", code);
     }
+    printk("proc test 1 ok\n");
     exit(0);
 }
 

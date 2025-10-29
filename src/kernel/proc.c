@@ -10,9 +10,13 @@ Proc root_proc;
 
 void kernel_entry();
 void proc_entry();
-
 static SpinLock plock;
+
 int pcnt = 0;
+void release_proc_lock()
+{
+    release_spinlock(&plock);
+}
 
 // init_kproc initializes the kernel process
 // NOTE: should call after kinit
@@ -31,7 +35,7 @@ void init_proc(Proc *p)
     // TODO:
     // setup the Proc with kstack and pid allocated
     // NOTE: be careful of concurrency
-    printk("init_proc start\n");
+    //printk("init_proc start\n");
     acquire_spinlock(&plock);
     
     memset(p, 0, sizeof(*p));
@@ -45,19 +49,20 @@ void init_proc(Proc *p)
     p -> ucontext = (UserContext*)((u64)p -> kstack + PAGE_SIZE - 16 - sizeof(UserContext));
 
     release_spinlock(&plock);
-    printk("init_proc end\n");
+    //printk("init_proc end\n");
 }
 
 Proc *create_proc()
 {
     Proc *p = kalloc(sizeof(Proc));
+    //printk("proc addr %llx created\n", (u64)p);
     init_proc(p);
     return p;
 }
 
 void set_parent(Proc *proc, Proc *parent)
 {
-    printk("set_parent start\n");
+    //printk("set_parent start\n");
     proc -> parent = parent;
     init_list_node(&(proc -> ptnode));
     if((parent -> children).next != NULL && (parent -> children).prev != NULL)
@@ -65,7 +70,7 @@ void set_parent(Proc *proc, Proc *parent)
     else
 	parent -> children = proc -> ptnode;
     proc -> ptnode = parent -> children;
-    printk("set_parent end\n");
+    //printk("set_parent end\n");
 }
 
 void set_parent_to_this(Proc *proc)
@@ -87,7 +92,7 @@ int start_proc(Proc *p, void (*entry)(u64), u64 arg)
     // 2. setup the kcontext to make the proc start with proc_entry(entry, arg)
     // 3. activate the proc and return its pid
     // NOTE: be careful of concurrency
-    printk("start_proc start\n");
+    //printk("start_proc start\n");
     acquire_spinlock(&plock);
 
     if(p -> parent == NULL) {
@@ -100,7 +105,7 @@ int start_proc(Proc *p, void (*entry)(u64), u64 arg)
     activate_proc(p);
 
     release_spinlock(&plock);
-    printk("start_proc end\n");
+    //printk("start_proc end\n");
     return id;
 }
 
@@ -120,8 +125,15 @@ int wait(int *exitcode)
 	printk("wait end\n");
 	return -1;
     }
-    printk("wait_sem result = %d\n", wait_sem(&(p -> childexit)));
+
+    release_spinlock(&plock);
+    wait_sem(&(p -> childexit));
+    printk("halting\n");
+    acquire_spinlock(&plock);
+    printk("halt end\n");
+
     Proc* child = NULL;
+    printk("find zombie child start\n");
     _for_in_list(child_iter, &(p -> children))
     {
         if(is_zombie(child = (Proc*)((void*)child_iter - sizeof(Semaphore) - sizeof(enum procstate) - 2 * sizeof(int) - 2 * sizeof(bool)))) {
@@ -160,26 +172,28 @@ NO_RETURN void exit(int code)
 
     Proc* proc = thisproc();
     proc -> exitcode = code;
-
-    release_spinlock(&plock);
     post_sem(&(proc -> parent -> childexit));
-    acquire_spinlock(&plock);
-
+    
     Proc* child;
+    if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
+    printk("adjust orphan start\n");
     _for_in_list(child_iter, &(proc -> children)) {
 	child = (Proc*)((void*)child_iter - sizeof(Semaphore) - sizeof(enum procstate) - 2 * sizeof(int) - 2 * sizeof(bool));
+	printk("find child %llx\n", (u64)child);
 	init_list_node(&(child -> ptnode));
 	set_parent(child, &root_proc);
+	printk("move to root proc\n");
 	if(is_zombie(child)) {
 	    post_sem(&(root_proc.childexit));
 	}
     }
+    printk("adjust orphan ok\n");
+    }
     
-    release_spinlock(&plock);
-
     acquire_sched_lock();
+    printk("turn into zombie start\n");
     sched(ZOMBIE);
+    printk("turn into zombie ok\n");
 
-    printk("exit end\n");
     PANIC(); // prevent the warning of 'no_return function returns'
 }

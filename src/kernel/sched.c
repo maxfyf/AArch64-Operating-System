@@ -68,12 +68,12 @@ bool is_zombie(Proc *p)
 bool activate_proc(Proc *p)
 {
     // TODO:
-    printk("activate_proc start\n");
+    //printk("activate_proc start\n");
     acquire_sched_lock();
     // if the proc->state is RUNNING/RUNNABLE, do nothing
     if(p -> state == RUNNING || p -> state == RUNNABLE) {
 	release_sched_lock();
-	printk("don't need to activate\n");
+	//printk("don't need to activate\n");
 	return false;
     }
     // if the proc->state if SLEEPING/UNUSED, set the process state to RUNNABLE and add it to the sched queue
@@ -84,7 +84,7 @@ bool activate_proc(Proc *p)
     // else: panic
     else PANIC();
     release_sched_lock();
-    printk("activate_proc end\n");
+    //printk("activate_proc end\n");
     return true;
 }
 
@@ -127,28 +127,34 @@ static void update_this_proc(Proc *p)
 // call with sched_lock
 void sched(enum procstate new_state)
 {
-    printk("sched_start\n");
+    //printk("sched_start\n");
     auto this = thisproc();
     ASSERT(this->state == RUNNING);
-    //printk("update_this_state %x\n", new_state);
+    //if(new_state == ZOMBIE) printk("update_this_state %x\n", new_state);
     update_this_state(new_state);
-    //printk("pick_next\n");
+    //if(new_state == ZOMBIE) printk("pick_next\n");
     auto next = pick_next();
-    //printk("update_this_proc %llx\n", (u64)next);
+    //if(new_state == ZOMBIE) printk("update_this_proc %llx\n", (u64)next);
     update_this_proc(next);
+    //if(new_state == ZOMBIE) printk("update ok\n");
     ASSERT(next->state == RUNNABLE);
     next->state = RUNNING;
     if (next != this) {
-        //printk("switch %llx\n", (u64)next);
-        swtch(next->kcontext, &this->kcontext);
+        if(new_state == ZOMBIE) printk("switch %llx\n", (u64)next);
+        if(new_state == ZOMBIE) release_proc_lock();
+        if(new_state == ZOMBIE) printk("state zombie ok\n");
+	swtch(next->kcontext, &(this->kcontext));
+        if(new_state == ZOMBIE) printk("switch ok\n");
     }
+    if(new_state == ZOMBIE) printk("next proc ready\n");
     //printk("release\n");
     release_sched_lock();
-    printk("sched_end\n");
+    //printk("sched_end\n");
 }
 
 u64 proc_entry(void (*entry)(u64), u64 arg)
 {
+    printk("entering proc\n");
     release_sched_lock();
     set_return_addr(entry);
     return arg;

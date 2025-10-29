@@ -37,6 +37,7 @@ int get_all_sem(Semaphore *sem)
 
 bool wait_sem(Semaphore *sem)
 {
+    printk("waiting for sem\n");
     acquire_spinlock(&sem->lock);
     if (--sem->val >= 0) {
         release_spinlock(&sem->lock);
@@ -58,11 +59,13 @@ bool wait_sem(Semaphore *sem)
     release_spinlock(&sem->lock);
     bool ret = wait->up;
     kfree(wait);
+    printk("wait sem ok\n");
     return ret;
 }
 
 void post_sem(Semaphore *sem)
 {
+    printk("sem to be posted\n");
     acquire_spinlock(&sem->lock);
     if (++sem->val <= 0) {
         ASSERT(!_empty_list(&sem->sleeplist));
@@ -72,4 +75,5 @@ void post_sem(Semaphore *sem)
         activate_proc(wait->proc);
     }
     release_spinlock(&sem->lock);
+    printk("post sem ok\n");
 }
