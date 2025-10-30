@@ -128,7 +128,7 @@ static Proc *pick_next()
 	queue_lock(pq);
 	queue_pop(pq);
 	queue_unlock(pq);
-	printk("cpu %lld yield proc %d from queue\n", cpuid(), p -> pid);
+	//printk("cpu %lld yield proc %d from queue\n", cpuid(), p -> pid);
         /*printk("queue size: %d\n", pq->sz);
 	for(ListNode* p = pq -> begin; p != pq -> end; p = p -> next) {
             Proc* proc = ((QNode*)p) -> proc;
@@ -174,7 +174,7 @@ void sched(enum procstate new_state)
         //if(new_state == ZOMBIE) printk("switch %llx\n", (u64)next);
         if(new_state == ZOMBIE) release_proc_lock();
         //if(new_state == ZOMBIE) printk("state zombie ok\n");
-	if(new_state == ZOMBIE) printk("cpuid %lld: proc %d exit end\n", cpuid(), thisproc()->pid);
+	//if(new_state == ZOMBIE) printk("cpuid %lld: proc %d exit end\n", cpuid(), thisproc()->pid);
 	swtch(next->kcontext, &(this->kcontext));
 	//printk("present proc pid: %d, state: %d\n", this->pid, this->state);
     }

@@ -16,7 +16,7 @@ int page_num;
 int bitmap_len;
 char bitmap[MAPLEN];
 u64 prev_page;
-SpinLock lock;
+static SpinLock memlock;
 typedef struct Node {
     ListNode linker;
     int index;
@@ -41,7 +41,7 @@ void kinit() {
     node_cnt = max_nodes;
     new_node_ptr = NULL;
     start = (void*)((((u64)end  >> 12) + 1) << 12);
-    init_spinlock(&lock);
+    init_spinlock(&memlock);
 }
 
 void* unlocked_kalloc_page() {
@@ -56,11 +56,11 @@ void* unlocked_kalloc_page() {
 }
 
 void* kalloc_page() {
-    acquire_spinlock(&lock);
+    acquire_spinlock(&memlock);
 
     void* page_ptr = unlocked_kalloc_page();
 
-    release_spinlock(&lock);
+    release_spinlock(&memlock);
     return page_ptr;
 }
 
@@ -71,11 +71,11 @@ void unlocked_kfree_page(void* p) {
 }
 
 void kfree_page(void* p) {
-    acquire_spinlock(&lock);
+    acquire_spinlock(&memlock);
 
     unlocked_kfree_page(p);
 
-    release_spinlock(&lock);
+    release_spinlock(&memlock);
 }
 
 Node* alloc_node() {
@@ -152,7 +152,7 @@ void update_inverted_index(char prev, char present, int index) {
 }
 
 void* kalloc(unsigned long long size) {
-    acquire_spinlock(&lock);
+    acquire_spinlock(&memlock);
 
     int power = 0;
     unsigned long long temp = size + 8;
@@ -210,7 +210,7 @@ void* kalloc(unsigned long long size) {
     u64* size_ptr = (u64*)(ptr - 4);
     *size_ptr = power;
 
-    release_spinlock(&lock);
+    release_spinlock(&memlock);
     return (void*)ptr;
 }
 
@@ -222,7 +222,7 @@ bool is_init_state(char bitmap[32])
 }
 
 void kfree(void* ptr) {
-    acquire_spinlock(&lock);
+    acquire_spinlock(&memlock);
 	
     int* size_ptr = (int*)(ptr - 4);
     int power = *size_ptr;
@@ -257,5 +257,5 @@ void kfree(void* ptr) {
         unlocked_kfree_page((void*)page_ptr);
     }
 
-    release_spinlock(&lock);
+    release_spinlock(&memlock);
 }

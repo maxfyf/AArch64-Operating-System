@@ -18,7 +18,6 @@ static Semaphore s1, s2, s3, s4, s5, s6;
 
 static void proc_test_1b(u64 a)
 {
-    printk("proc test 1b start\n");
     switch (a / 10 - 1) {
     case 0:
         break;
@@ -49,13 +48,11 @@ static void proc_test_1b(u64 a)
         wait_sem(&s6);
         break;
     }
-    printk("proc test 1b ok\n");
     exit(a);
 }
 
 static void proc_test_1a(u64 a)
 {
-    printk("proc test 1a start\n");
     for (int i = 0; i < 10; i++) {
         auto p = create_proc();
         set_parent_to_this(p);
@@ -65,9 +62,7 @@ static void proc_test_1a(u64 a)
     case 0: {
         int t = 0, x;
         for (int i = 0; i < 10; i++) {
-	    printk("test_1a wait for exit code\n");
             wait(&x);
-	    printk("receive exit code %d\n", x);
             t |= 1 << (x - 10);
         }
         ASSERT(t == 1023);
@@ -113,7 +108,6 @@ static void proc_test_1a(u64 a)
         ASSERT(s6.val == 0);
     } break;
     }
-    printk("proc test 1a ok\n");
     exit(a);
 }
 
@@ -134,12 +128,10 @@ static void proc_test_1()
     }
     for (int i = 0; i < 10; i++) {
         int code, id;
-	printk("%d wait id start\n", i + 1);
         id = wait(&code);
-	printk("get code %d\n", id);
         ASSERT(pid[code] == id);
-        printk("proc %d exit\n", code);
     }
+
     printk("proc test 1 ok\n");
     exit(0);
 }
@@ -153,13 +145,15 @@ void proc_test()
     while (1) {
         int code;
         int id = wait(&code);
-        if (id == -1)
+	printk("id = %d, pid = %d, code = %d\n", id, pid, code);
+	if (id == -1)
             break;
         if (id == pid)
             ASSERT(code == 0);
         else
             t |= 1 << (code - 20);
     }
+    printk("t = %d\n", t);
     ASSERT(t == 1048575);
     printk("proc_test PASS\n");
 }

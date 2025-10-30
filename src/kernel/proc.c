@@ -120,13 +120,13 @@ int wait(int *exitcode)
     // 2. wait for childexit
     // 3. if any child exits, clean it up and return its pid and exitcode
     // NOTE: be careful of concurrency
-    printk("cpu %lld: proc %d wait start\n", cpuid(), thisproc()->pid);
+    //printk("cpu %lld: proc %d wait start\n", cpuid(), thisproc()->pid);
     acquire_spinlock(&plock);
 
     Proc* p = thisproc();
-    if(_empty_list(&(p -> children))) {
+    if((p -> children).next == NULL && (p -> children).prev == NULL) {
 	release_spinlock(&plock);
-	printk("wait end\n");
+	//printk("wait end\n");
 	return -1;
     }
 
@@ -170,7 +170,7 @@ int wait(int *exitcode)
     //printk("kfree child ok\n");
 
     release_spinlock(&plock);
-    printk("cpuid %lld: proc %d wait end\n", cpuid(), thisproc()->pid);
+    //printk("cpuid %lld: proc %d wait end\n", cpuid(), thisproc()->pid);
     return pid;
 }
 
@@ -182,12 +182,13 @@ NO_RETURN void exit(int code)
     // 3. transfer children to the root_proc, and notify the root_proc if there is zombie
     // 4. sched(ZOMBIE)
     // NOTE: be careful of concurrency
-    printk("cpuid %lld: proc %d exit start\n", cpuid(), thisproc()->pid);
+    //printk("cpuid %lld: proc %d exit start\n", cpuid(), thisproc()->pid);
     acquire_spinlock(&plock);
 
     Proc* proc = thisproc();
     proc -> exitcode = code;
     post_sem(&(proc -> parent -> childexit));
+    //printk("cpuid %lld: proc %d post sem ok\n", cpuid(), thisproc()->pid);
     
     if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
     //printk("adjust orphan start\n");
