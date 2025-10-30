@@ -4,6 +4,7 @@
 #include <aarch64/mmu.h>
 #include <common/list.h>
 #include <common/string.h>
+#include <kernel/cpu.h>
 #include <kernel/printk.h>
 #define PTNODE_OFFSET 0x38
 
@@ -13,7 +14,7 @@ void kernel_entry();
 void proc_entry();
 static SpinLock plock;
 
-int pcnt = 0;
+int pcnt = NCPU;
 void release_proc_lock()
 {
     release_spinlock(&plock);
@@ -119,7 +120,7 @@ int wait(int *exitcode)
     // 2. wait for childexit
     // 3. if any child exits, clean it up and return its pid and exitcode
     // NOTE: be careful of concurrency
-    printk("wait start\n");
+    printk("cpu %lld: proc %d wait start\n", cpuid(), thisproc()->pid);
     acquire_spinlock(&plock);
 
     Proc* p = thisproc();
@@ -131,13 +132,13 @@ int wait(int *exitcode)
 
     release_spinlock(&plock);
     wait_sem(&(p -> childexit));
-    printk("halting\n");
+    //printk("halting\n");
     acquire_spinlock(&plock);
-    printk("halt end\n");
+    //printk("halt end\n");
     //printk("parent of zombie check: id = %d\n", p -> pid);
 
     Proc* child = NULL;
-    printk("find zombie child start\n");
+    //printk("find zombie child start\n");
     /*_for_in_list(child_iter, (p -> children).next) {
 	if(child_iter == NULL) break;
 	child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
@@ -145,13 +146,13 @@ int wait(int *exitcode)
     }*/
     _for_in_list(child_iter, (p -> children).next) {
         if(is_zombie(child = (Proc*)((void*)child_iter - PTNODE_OFFSET))) {
-	    printk("zombie child found\n");
+	    //printk("zombie child found\n");
 	    break;
 	}
     }
-    printk("child addr = %llx\n", (u64)child);
+    //printk("child addr = %llx\n", (u64)child);
     if(exitcode) *exitcode = child -> exitcode;
-    printk("set exitcode ok\n");
+    //printk("set exitcode ok\n");
     if((child -> ptnode).next == &(child -> ptnode) && (child -> ptnode).prev == &(child -> ptnode)) {
 	(p -> children).next = NULL;
 	(p -> children).prev = NULL;
@@ -160,16 +161,16 @@ int wait(int *exitcode)
         _detach_from_list(&(child -> ptnode));
 	p -> children = *next_ptnode;
     }
-    printk("remove child from childlist ok\n");
+    //printk("remove child from childlist ok\n");
     int pid = child -> pid;
-    printk("pid ok\n");
+    //printk("pid ok\n");
     kfree_page(child -> kstack);
-    printk("kfree_page ok\n");
+    //printk("kfree_page ok\n");
     kfree(child);
-    printk("kfree child ok\n");
+    //printk("kfree child ok\n");
 
     release_spinlock(&plock);
-    printk("wait end\n");
+    printk("cpuid %lld: proc %d wait end\n", cpuid(), thisproc()->pid);
     return pid;
 }
 
@@ -181,31 +182,48 @@ NO_RETURN void exit(int code)
     // 3. transfer children to the root_proc, and notify the root_proc if there is zombie
     // 4. sched(ZOMBIE)
     // NOTE: be careful of concurrency
-    printk("exit start\n");
+    printk("cpuid %lld: proc %d exit start\n", cpuid(), thisproc()->pid);
     acquire_spinlock(&plock);
 
     Proc* proc = thisproc();
     proc -> exitcode = code;
     post_sem(&(proc -> parent -> childexit));
     
-    Proc* child;
     if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
-    printk("adjust orphan start\n");
-    _for_in_list(child_iter, (proc -> children).next) {
-	child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
-	printk("find child %llx\n", (u64)child);
-	init_list_node(&(child -> ptnode));
-	set_parent(child, &root_proc);
-	printk("move to root proc\n");
-	if(is_zombie(child)) {
-	    post_sem(&(root_proc.childexit));
+    //printk("adjust orphan start\n");
+    /*_for_in_list(child_iter, (proc -> children).next) {
+        if(child_iter == NULL) break;
+        child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+        printk("child proc addr = %llx, id = %d, state = %d\n", (u64)child, child->pid, child->state);
+    }*/
+    ListNode* flag = (proc -> children).next;
+    Proc* prev_child = (Proc*)((void*)flag - PTNODE_OFFSET);
+    _for_in_list(child_iter, flag) {
+	if(child_iter == NULL) {
+	    //printk("remove child %llx\n", (u64)prev_child);
+            init_list_node(&(prev_child -> ptnode));
+            set_parent(prev_child, &root_proc);
+            //printk("move to root proc\n");
+            if(is_zombie(prev_child)) {
+                post_sem(&(root_proc.childexit));
+            }
+	    break;
+	} else if(prev_child != (Proc*)((void*)flag - PTNODE_OFFSET)) {
+	    //printk("remove child %llx\n", (u64)prev_child);
+	    init_list_node(&(prev_child -> ptnode));
+	    set_parent(prev_child, &root_proc);
+	    //printk("move to root proc\n");
+	    if(is_zombie(prev_child)) {
+	        post_sem(&(root_proc.childexit));
+	    }
+	    prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
 	}
     }
-    printk("adjust orphan ok\n");
+    //printk("adjust orphan ok\n");
     }
     
     acquire_sched_lock();
-    printk("turn into zombie start\n");
+    //printk("turn into zombie start\n");
     sched(ZOMBIE);
 
     PANIC(); // prevent the warning of 'no_return function returns'

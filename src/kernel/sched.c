@@ -25,6 +25,7 @@ void init_sched()
         Proc* p = kalloc(sizeof(Proc));
         p -> idle = 1;
         p -> state = RUNNING;
+	p -> pid = i;
         cpus[i].sched.thisproc = cpus[i].sched.idle = p;
     }
 }
@@ -79,7 +80,17 @@ bool activate_proc(Proc *p)
     // if the proc->state if SLEEPING/UNUSED, set the process state to RUNNABLE and add it to the sched queue
     else if(p -> state == SLEEPING || p -> state == UNUSED) {
 	p -> state = RUNNABLE;
+	queue_lock(pq);
         queue_push(pq, (ListNode*)((p -> schinfo).qnode));
+	queue_unlock(pq);
+	/*printk("\npush proc %d into queue: \n", p -> pid);
+	printk("queue size: %d\n", pq->sz);
+        for(ListNode* p = pq -> begin; p != pq -> end; p = p -> next) {
+            Proc* proc = ((QNode*)p) -> proc;
+            printk("proc addr = %llx, pid = %d\n", (u64)proc, proc->pid);
+        }
+	if(!queue_empty(pq)) printk("proc addr = %llx, pid = %d\n", (u64)(((QNode*)(pq -> end))->proc), ((QNode*)(pq -> end))->proc->pid);
+	printk("\n");*/
     }
     // else: panic
     else PANIC();
@@ -100,14 +111,32 @@ static Proc *pick_next()
 {
     // TODO: if using template sched function, you should implement this routinue
     // choose the next process to run, and return idle if no runnable process
+    /*printk("\nRunnable proc queue: \n");
+    printk("queue size: %d\n", pq->sz);
+    for(ListNode* p = pq -> begin; p != pq -> end; p = p -> next) {
+	Proc* proc = ((QNode*)p) -> proc;
+	printk("proc addr = %llx, pid = %d\n", (u64)proc, proc->pid);
+    }
+    if(!queue_empty(pq)) printk("proc addr = %llx, pid = %d\n", (u64)(((QNode*)(pq -> end))->proc), ((QNode*)(pq -> end))->proc->pid);
+    printk("\n");*/
     //printk("pick_next start\n");
     if(queue_empty(pq)) {
 	//printk("pick idle end\n");
 	return cpus[cpuid()].sched.idle;
     } else {
 	Proc *p = ((QNode*)queue_front(pq)) -> proc;
+	queue_lock(pq);
 	queue_pop(pq);
-	//printk("pick_next end\n");
+	queue_unlock(pq);
+	printk("cpu %lld yield proc %d from queue\n", cpuid(), p -> pid);
+        /*printk("queue size: %d\n", pq->sz);
+	for(ListNode* p = pq -> begin; p != pq -> end; p = p -> next) {
+            Proc* proc = ((QNode*)p) -> proc;
+            printk("proc addr = %llx, pid = %d\n", (u64)proc, proc->pid);
+        }
+	if(!queue_empty(pq)) printk("proc addr = %llx, pid = %d\n", (u64)(((QNode*)(pq -> end))->proc), ((QNode*)(pq -> end))->proc->pid);
+        printk("\n");*/
+        //printk("pick_next end\n");
 	return p;
     }
 }
@@ -127,7 +156,7 @@ static void update_this_proc(Proc *p)
 // call with sched_lock
 void sched(enum procstate new_state)
 {
-    //printk("sched_start\n");
+    //printk("sched_start, cpu id: %lld, proc id: %d\n", cpuid(), thisproc()->pid);
     auto this = thisproc();
     ASSERT(this->state == RUNNING);
     //if(new_state == ZOMBIE) printk("update_this_state %x\n", new_state);
@@ -135,27 +164,29 @@ void sched(enum procstate new_state)
     //if(new_state == ZOMBIE) printk("zombie check: proc addr = %llx, id = %d, state = %d, parent id = %d\n", (u64)this, this->pid, this->state, this->parent->pid);
     //if(new_state == ZOMBIE) printk("pick_next\n");
     auto next = pick_next();
+    //if(new_state == ZOMBIE) printk("present proc pid: %d, next proc pid: %d\n", this -> pid, next -> pid);
     //if(new_state == ZOMBIE) printk("update_this_proc %llx\n", (u64)next);
     update_this_proc(next);
     //if(new_state == ZOMBIE) printk("update ok\n");
     ASSERT(next->state == RUNNABLE);
     next->state = RUNNING;
     if (next != this) {
-        if(new_state == ZOMBIE) printk("switch %llx\n", (u64)next);
+        //if(new_state == ZOMBIE) printk("switch %llx\n", (u64)next);
         if(new_state == ZOMBIE) release_proc_lock();
-        if(new_state == ZOMBIE) printk("state zombie ok\n");
+        //if(new_state == ZOMBIE) printk("state zombie ok\n");
+	if(new_state == ZOMBIE) printk("cpuid %lld: proc %d exit end\n", cpuid(), thisproc()->pid);
 	swtch(next->kcontext, &(this->kcontext));
-        if(new_state == ZOMBIE) printk("switch ok\n");
+	//printk("present proc pid: %d, state: %d\n", this->pid, this->state);
     }
-    if(new_state == ZOMBIE) printk("next proc ready\n");
+    //if(new_state == ZOMBIE) printk("next proc ready\n");
     //printk("release\n");
     release_sched_lock();
-    //printk("sched_end\n");
+    //printk("sched_end, cpu_id: %lld\n", cpuid());
 }
 
 u64 proc_entry(void (*entry)(u64), u64 arg)
 {
-    printk("entering proc\n");
+    //printk("entering proc\n");
     release_sched_lock();
     set_return_addr(entry);
     return arg;

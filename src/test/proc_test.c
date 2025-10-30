@@ -65,7 +65,9 @@ static void proc_test_1a(u64 a)
     case 0: {
         int t = 0, x;
         for (int i = 0; i < 10; i++) {
+	    printk("test_1a wait for exit code\n");
             wait(&x);
+	    printk("receive exit code %d\n", x);
             t |= 1 << (x - 10);
         }
         ASSERT(t == 1023);
@@ -132,8 +134,9 @@ static void proc_test_1()
     }
     for (int i = 0; i < 10; i++) {
         int code, id;
-	printk("wait id start\n");
+	printk("%d wait id start\n", i + 1);
         id = wait(&code);
+	printk("get code %d\n", id);
         ASSERT(pid[code] == id);
         printk("proc %d exit\n", code);
     }
