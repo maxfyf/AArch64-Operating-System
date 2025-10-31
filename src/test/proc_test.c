@@ -113,7 +113,6 @@ static void proc_test_1a(u64 a)
 
 static void proc_test_1()
 {
-    printk("proc_test_1 start\n");
     init_sem(&s1, 0);
     init_sem(&s2, 0);
     init_sem(&s3, 0);
@@ -145,7 +144,6 @@ void proc_test()
     while (1) {
         int code;
         int id = wait(&code);
-	printk("id = %d, pid = %d, code = %d\n", id, pid, code);
 	if (id == -1)
             break;
         if (id == pid)
@@ -153,7 +151,6 @@ void proc_test()
         else
             t |= 1 << (code - 20);
     }
-    printk("t = %d\n", t);
     ASSERT(t == 1048575);
     printk("proc_test PASS\n");
 }

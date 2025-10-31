@@ -188,40 +188,59 @@ NO_RETURN void exit(int code)
     Proc* proc = thisproc();
     proc -> exitcode = code;
     post_sem(&(proc -> parent -> childexit));
+    /*if(proc->exitcode >= 20 && proc->exitcode <= 29) {
+	printk("proc %d with exitcode %d posts sem to parent proc %d\n", proc->pid, proc->exitcode, proc->parent->pid);
+    }*/
     //printk("cpuid %lld: proc %d post sem ok\n", cpuid(), thisproc()->pid);
     
     if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
     //printk("adjust orphan start\n");
-    /*_for_in_list(child_iter, (proc -> children).next) {
+    Proc* prev_child, *flag;
+    prev_child = flag = (Proc*)((void*)((proc -> children).next) - PTNODE_OFFSET);
+    /*Proc* child;
+    _for_in_list(child_iter, (proc -> children).next) {
         if(child_iter == NULL) break;
         child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
-        printk("child proc addr = %llx, id = %d, state = %d\n", (u64)child, child->pid, child->state);
+        printk("child proc addr = %llx, id = %d, exitcode = %d, state = %d\n", (u64)child, child->pid, child->exitcode, child->state);
     }*/
-    ListNode* flag = (proc -> children).next;
-    Proc* prev_child = (Proc*)((void*)flag - PTNODE_OFFSET);
-    _for_in_list(child_iter, flag) {
+    _for_in_list(child_iter, &(flag -> ptnode)) {
+	/*if(prev_child->exitcode >= 20 && prev_child->exitcode <= 39) {
+	    printk("parent of proc %d with exitcode %d exits, proc state = %d\n", prev_child->pid, prev_child->exitcode, prev_child->state);
+	    printk("child_iter = %llx, prev_child = %llx, flag_ptnode = %llx\n", (u64)child_iter, (u64)prev_child, (u64)(&(flag -> ptnode)));
+	}*/
 	if(child_iter == NULL) {
-	    //printk("remove child %llx\n", (u64)prev_child);
-            init_list_node(&(prev_child -> ptnode));
-            set_parent(prev_child, &root_proc);
-            //printk("move to root proc\n");
-            if(is_zombie(prev_child)) {
-                post_sem(&(root_proc.childexit));
-            }
 	    break;
-	} else if(prev_child != (Proc*)((void*)flag - PTNODE_OFFSET)) {
+	} else if(prev_child != flag) {
 	    //printk("remove child %llx\n", (u64)prev_child);
-	    init_list_node(&(prev_child -> ptnode));
+            _detach_from_list(&(prev_child -> ptnode));
 	    set_parent(prev_child, &root_proc);
+	    //printk("parent of proc %d: proc %d\n", prev_child->pid, prev_child->parent->pid);
 	    //printk("move to root proc\n");
 	    if(is_zombie(prev_child)) {
+		//printk("find zombie child %d of exiting proc %d, exit code = %d\n", prev_child->pid, proc -> pid, prev_child->exitcode);
 	        post_sem(&(root_proc.childexit));
 	    }
 	    prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+	} else {
+	    prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
 	}
+    }
+    //printk("remove child %llx\n", (u64)flag);
+    set_parent(flag, &root_proc);
+    //printk("parent of proc %d: proc %d\n", flag->pid, flag->parent->pid);
+    //printk("move to root proc\n");
+    if(is_zombie(flag)) {
+        //printk("find zombie child %d of exiting proc %d, exit code = %d\n", flag->pid, proc -> pid, flag->exitcode);
+        post_sem(&(root_proc.childexit));
     }
     //printk("adjust orphan ok\n");
     }
+    /*Proc* child;
+    _for_in_list(child_iter, (root_proc.children).next) {
+        if(child_iter == NULL) break;
+        child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+        printk("child proc addr = %llx, id = %d, exitcode = %d, state = %d\n", (u64)child, child->pid, child->exitcode, child->state);
+    }*/
     
     acquire_sched_lock();
     //printk("turn into zombie start\n");

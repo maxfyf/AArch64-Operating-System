@@ -161,6 +161,11 @@ void sched(enum procstate new_state)
     ASSERT(this->state == RUNNING);
     //if(new_state == ZOMBIE) printk("update_this_state %x\n", new_state);
     update_this_state(new_state);
+    if(new_state == RUNNABLE && this != cpus[cpuid()].sched.idle) {
+	queue_lock(pq);
+        queue_push(pq, (ListNode*)((this -> schinfo).qnode));
+        queue_unlock(pq);
+    }
     //if(new_state == ZOMBIE) printk("zombie check: proc addr = %llx, id = %d, state = %d, parent id = %d\n", (u64)this, this->pid, this->state, this->parent->pid);
     //if(new_state == ZOMBIE) printk("pick_next\n");
     auto next = pick_next();
