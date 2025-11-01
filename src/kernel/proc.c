@@ -167,9 +167,38 @@ NO_RETURN void exit(int code)
     PANIC();
 }
 
+Proc* search_tree(Proc* root, int pid)
+{
+    if(root -> pid == pid) return root;
+    if((proc -> children).prev == NULL && (proc -> children).next == NULL) return NULL;
+    Proc* proc;
+    Proc* child;
+    _for_in_list(child_iter, (root -> children).next) {
+	if(child_iter == NULL) break;
+	child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+	if((proc = search_tree(child, pid)) != NULL) break;
+    }
+    return proc;
+}
+
 int kill(int pid)
 {
     // TODO:
     // Set the killed flag of the proc to true and return 0.
     // Return -1 if the pid is invalid (proc not found).
+    acquire_spinlock(&plock);
+	
+    acquire_sched_lock();
+    Proc* p = search_tree(&root_proc, pid);
+    release_sched_lock();
+
+    if(is_unused(p)) {
+        release_spinlock(&plock);
+	return -1;
+    }
+    p -> killed = true;
+    activate_proc(p);
+
+    release_spinlock(&plock);
+    return 0;
 }

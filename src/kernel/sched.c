@@ -110,6 +110,11 @@ static void update_this_proc(Proc *p)
 void sched(enum procstate new_state)
 {
     auto this = thisproc();
+    if(this -> killed && new_state != ZOMBIE) {
+	release_sched_lock();
+	return;
+    }
+
     ASSERT(this->state == RUNNING);
     update_this_state(new_state);
     if(new_state == RUNNABLE && this != cpus[cpuid()].sched.idle) {
