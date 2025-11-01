@@ -16,7 +16,6 @@ static volatile bool boot_secondary_cpus = false;
 void main()
 {
     if (cpuid() == 0) {
-        /* @todo: Clear BSS section.*/
         extern char edata[], end[];
         memset(edata, 0, (usize)(end - edata));
 
@@ -35,14 +34,12 @@ void main()
         kinit();
 
         /* initialize sched */
-        init_sched();
+	init_sched();
 
         /* initialize kernel proc */
-        init_kproc();
+	init_kproc();
 
         smp_init();
-
-        arch_fence();
 
         // Set a flag indicating that the secondary CPUs can start executing.
         boot_secondary_cpus = true;
