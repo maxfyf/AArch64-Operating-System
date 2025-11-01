@@ -8,6 +8,8 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Woverride-init"
 
+typedef u64 (*syscall)(u64 arg0, u64 arg1, u64 arg2, u64 arg3, u64 arg4, u64 arg5);
+
 void *syscall_table[NR_SYSCALL] = {
     [0 ... NR_SYSCALL - 1] = NULL,
     [SYS_myreport] = (void *)syscall_myreport,
@@ -19,6 +21,11 @@ void syscall_entry(UserContext *context)
     // Invoke syscall_table[id] with args and set the return value.
     // id is stored in x8. args are stored in x0-x5. return value is stored in x0.
     // be sure to check the range of id. if id >= NR_SYSCALL, panic.
+    u64 id = context -> x[8];
+    if(id >= NR_SYSCALL) PANIC();
+
+    syscall call = (syscall)syscall_table[id];
+    context -> x[0] = call(context -> x[0], context -> x[1], context -> x[2], context -> x[3], context -> x[4], context -> x[5]);
 }
 
 #pragma GCC diagnostic pop

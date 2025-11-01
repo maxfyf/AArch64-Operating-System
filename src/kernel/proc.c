@@ -5,6 +5,7 @@
 #include <common/list.h>
 #include <common/string.h>
 #include <kernel/cpu.h>
+#include <kernel/pt.h>
 #include <kernel/printk.h>
 #define PTNODE_OFFSET 0x38
 
@@ -38,6 +39,7 @@ void init_proc(Proc *p)
     init_sem(&(p -> childexit), 0);
     init_list_node(&(p -> ptnode));
     init_schinfo(&(p -> schinfo), p);
+    init_pgdir(&(p -> pgdir));
     p -> kstack = kalloc_page();
     p -> kcontext = (KernelContext*)((u64)p -> kstack + PAGE_SIZE - 16 - sizeof(KernelContext) - sizeof(UserContext));
     p -> ucontext = (UserContext*)((u64)p -> kstack + PAGE_SIZE - 16 - sizeof(UserContext));
@@ -157,6 +159,7 @@ NO_RETURN void exit(int code)
         post_sem(&(root_proc.childexit));
     }
     }
+    free_pgdir(&(proc -> pgdir));
     
     acquire_sched_lock();
     sched(ZOMBIE);

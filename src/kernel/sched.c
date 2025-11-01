@@ -79,7 +79,7 @@ bool activate_proc(Proc *p)
         queue_push(pq, (ListNode*)((p -> schinfo).qnode));
 	queue_unlock(pq);
     }
-    else PANIC();
+    else return false;
     release_sched_lock();
     return true;
 }
