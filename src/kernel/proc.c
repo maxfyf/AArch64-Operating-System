@@ -104,7 +104,6 @@ int wait(int *exitcode)
 
     release_spinlock(&plock);
     wait_sem(&(p -> childexit));
-    _unlock_sem(&(p -> childexit))
     acquire_spinlock(&plock);
 
     Proc* child = NULL;
@@ -171,8 +170,8 @@ NO_RETURN void exit(int code)
 Proc* search_tree(Proc* root, int pid)
 {
     if(root -> pid == pid) return root;
-    if((proc -> children).prev == NULL && (proc -> children).next == NULL) return NULL;
-    Proc* proc;
+    if((root -> children).prev == NULL && (root -> children).next == NULL) return NULL;
+    Proc* proc = NULL;
     Proc* child;
     _for_in_list(child_iter, (root -> children).next) {
 	if(child_iter == NULL) break;

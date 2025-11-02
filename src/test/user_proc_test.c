@@ -21,8 +21,11 @@ void vm_test()
     init_pgdir(&pg);
     for (u64 i = 0; i < 100000; i++) {
         p[i] = kalloc_page();
+	//printk("kalloc page ok, pg = %llx, p[%lld] = %llx\n", (u64)(&pg), i, (u64)p[i]);
         *get_pte(&pg, i << 12, true) = K2P(p[i]) | PTE_USER_DATA;
+	//printk("get pte ok\n");
         *(int *)p[i] = i;
+	//printk("loop %lld ok\n", i);
     }
     attach_pgdir(&pg);
     for (u64 i = 0; i < 100000; i++) {
@@ -30,6 +33,7 @@ void vm_test()
                (int)i);
         ASSERT(*(int *)(i << 12) == (int)i);
     }
+    printk("get pte ok\n");
     free_pgdir(&pg);
     attach_pgdir(&pg);
     for (u64 i = 0; i < 100000; i++)
@@ -76,9 +80,9 @@ void user_proc_test()
         // 1. set x0 = i
         // 2. set elr = EXTMEM
         // 3. set spsr = 0
-        p->ucontext.x[0] = i;
-	p->ucontext.elr = EXTMEM;
-	p->ucontext.spsr = 0;
+        p->ucontext->x[0] = i;
+	p->ucontext->elr = EXTMEM;
+	p->ucontext->spsr = 0;
 
         pids[i] = start_proc(p, trap_return, 0);
         printk("pid[%d] = %d\n", i, pids[i]);
