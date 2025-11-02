@@ -104,6 +104,7 @@ int wait(int *exitcode)
 
     release_spinlock(&plock);
     wait_sem(&(p -> childexit));
+    _unlock_sem(&(p -> childexit))
     acquire_spinlock(&plock);
 
     Proc* child = NULL;
