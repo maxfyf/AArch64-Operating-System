@@ -33,7 +33,7 @@ void vm_test()
                (int)i);
         ASSERT(*(int *)(i << 12) == (int)i);
     }
-    printk("get pte ok\n");
+    //printk("get pte ok\n");
     free_pgdir(&pg);
     attach_pgdir(&pg);
     for (u64 i = 0; i < 100000; i++)

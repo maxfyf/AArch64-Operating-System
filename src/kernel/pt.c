@@ -75,16 +75,25 @@ void free_pgdir(struct pgdir *pgdir)
     // Free pages used by the page table. If pgdir->pt=NULL, do nothing.
     // DONT FREE PAGES DESCRIBED BY THE PAGE TABLE
     PTEntriesPtr p0 = pgdir -> pt;
+    //printk("free start, pgdir->pt = %llx\n", (u64)(pgdir->pt));
     if(p0 != NULL) {
 	for(u64 i0 = 0; i0 < N_PTE_PER_TABLE; i0++) {
-	    PTEntriesPtr p1 = (PTEntriesPtr)P2K(PTE_ADDRESS(*(p0 + i0)));
+	    PTEntriesPtr p1 = (PTEntriesPtr)(PTE_ADDRESS(*(p0 + i0)));
             if(p1 != NULL) {
+		p1 = (PTEntriesPtr)P2K((u64)p1);
+		//printk("enter p1 addr %llx\n", (u64)p1);
 		for(u64 i1 = 0; i1 < N_PTE_PER_TABLE; i1++) {
-	            PTEntriesPtr p2 = (PTEntriesPtr)P2K(PTE_ADDRESS(*(p1 + i1)));
+	            PTEntriesPtr p2 = (PTEntriesPtr)(PTE_ADDRESS(*(p1 + i1)));
 		    if(p2 != NULL) {
+			p2 = (PTEntriesPtr)P2K((u64)p2);
+			//printk("enter p2 addr %llx\n", (u64)p2);
 			for(u64 i2 = 0; i2 < N_PTE_PER_TABLE; i2++) {
-			    PTEntriesPtr p3 = (PTEntriesPtr)P2K(PTE_ADDRESS(*(p2 + i2)));
-			    if(p3 != NULL) kfree_page((void*)p3);
+			    PTEntriesPtr p3 = (PTEntriesPtr)(PTE_ADDRESS(*(p2 + i2)));
+			    if(p3 != NULL) {
+                                p3 = (PTEntriesPtr)P2K((u64)p3);
+				//printk("enter p3 addr %llx\n", (u64)p3);
+				kfree_page((void*)p3);
+			    }
 			}
 			kfree_page((void*)p2);
 		    }
@@ -100,7 +109,7 @@ void free_pgdir(struct pgdir *pgdir)
 void attach_pgdir(struct pgdir *pgdir)
 {
     extern PTEntries invalid_pt;
-    printk("pgdir->pt = %llx\n", (u64)(pgdir->pt));
+    //printk("pgdir->pt = %llx\n", (u64)(pgdir->pt));
     if (pgdir->pt)
         arch_set_ttbr0(K2P(pgdir->pt));
     else
