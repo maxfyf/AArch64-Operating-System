@@ -45,6 +45,7 @@ struct QNode {
     Proc* proc;
 };
 
+void acquire_proc_lock();
 void release_proc_lock();
 
 void init_kproc();

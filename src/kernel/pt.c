@@ -29,7 +29,7 @@ PTEntriesPtr get_pte(struct pgdir *pgdir, u64 va, bool alloc)
         p1 = (PTEntriesPtr)kalloc_page();
 	//printk("kalloc page ok, p1 = %llx\n", (u64)p1);
         memset(p1, 0, PAGE_SIZE);
-	*(p0 + VA_PART0(va)) = (u64)p1 | PTE_USER_DATA;
+	*(p0 + VA_PART0(va)) = (u64)K2P((u64)p1) | PTE_USER_DATA;
 	//printk("p1 changed into %llx\n", (u64)(*(p0 + VA_PART0(va))));
     } else {
 	p1 = (PTEntriesPtr)(P2K((u64)p1));
@@ -41,7 +41,7 @@ PTEntriesPtr get_pte(struct pgdir *pgdir, u64 va, bool alloc)
         p2 = (PTEntriesPtr)kalloc_page();
 	//printk("kalloc page ok, p2 = %llx\n", (u64)p2);
         memset(p2, 0, PAGE_SIZE);
-	*(p1 + VA_PART1(va)) |= (u64)p2 | PTE_USER_DATA;
+	*(p1 + VA_PART1(va)) |= (u64)K2P((u64)p2) | PTE_USER_DATA;
 	//printk("p2 changed into %llx\n", (u64)(*(p1 + VA_PART1(va))));
     } else {
 	p2 = (PTEntriesPtr)(P2K((u64)p2));
@@ -53,7 +53,7 @@ PTEntriesPtr get_pte(struct pgdir *pgdir, u64 va, bool alloc)
         p3 = (PTEntriesPtr)kalloc_page();
 	//printk("kalloc page ok, p3 = %llx\n", (u64)p3);
         memset(p3, 0, PAGE_SIZE);
-	*(p2 + VA_PART2(va)) |= (u64)p3 | PTE_USER_DATA;
+	*(p2 + VA_PART2(va)) |= (u64)K2P((u64)p3) | PTE_USER_DATA;
 	//printk("p3 changed into %llx\n", (u64)(*(p2 + VA_PART2(va))));
     } else {
 	p3 = (PTEntriesPtr)(P2K((u64)p3));
