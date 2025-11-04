@@ -32,7 +32,6 @@ void* start;
 
 void kinit() {
     init_rc(&kalloc_page_cnt);
-    printk("phys end = %x\n", PHYSTOP);
     page_num = (int)(P2N(PHYSTOP) - (P2N((u64)end) - 1));
     bitmap_len = (page_num + 7) >> 3;
     max_nodes = (int)(PAGE_SIZE / sizeof(Node));

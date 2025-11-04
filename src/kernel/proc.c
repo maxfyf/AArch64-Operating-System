@@ -147,9 +147,7 @@ NO_RETURN void exit(int code)
     Proc* prev_child, *flag;
     prev_child = flag = (Proc*)((void*)((proc -> children).next) - PTNODE_OFFSET);
     _for_in_list(child_iter, &(flag -> ptnode)) {
-	if(child_iter == NULL) {
-	    break;
-	} else if(prev_child != flag) {
+	if(prev_child != flag) {
             _detach_from_list(&(prev_child -> ptnode));
 	    set_parent(prev_child, &root_proc);
 	    if(is_zombie(prev_child)) {
@@ -180,7 +178,6 @@ Proc* search_tree(Proc* root, int pid)
     Proc* proc = NULL;
     Proc* child;
     _for_in_list(child_iter, (root -> children).next) {
-	if(child_iter == NULL) break;
 	child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
 	if((proc = search_tree(child, pid)) != NULL) break;
     }

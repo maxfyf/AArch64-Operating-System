@@ -69,6 +69,7 @@ bool is_unused(Proc *p)
 bool activate_proc(Proc *p)
 {
     acquire_sched_lock();
+    if(p->pid == 4) printk("activating proc 4, state = %d\n", p->state);
     if(p -> state == RUNNING || p -> state == RUNNABLE) {
 	release_sched_lock();
 	return false;
@@ -77,6 +78,10 @@ bool activate_proc(Proc *p)
 	p -> state = RUNNABLE;
 	queue_lock(pq);
         queue_push(pq, (ListNode*)((p -> schinfo).qnode));
+	/*if(p -> pid == 4) printk("proc 4 enter queue\n");
+	printk("push runnable list:\n");
+        for(ListNode* it = pq -> begin; it != pq->end; it = it->next) printk("proc %d\n", ((QNode*)it) -> proc -> pid);
+        printk("proc %d\n\n", ((QNode*)(pq->end))->proc->pid);*/
 	queue_unlock(pq);
     }
     else return false;
@@ -97,6 +102,10 @@ static Proc *pick_next()
 	Proc *p = ((QNode*)queue_front(pq)) -> proc;
 	queue_lock(pq);
 	queue_pop(pq);
+	/*if(pq->sz){printk("pop runnable list:\n");
+        for(ListNode* it = pq -> begin; it != pq->end; it = it->next) printk("proc %d\n", ((QNode*)it) -> proc -> pid);
+        printk("proc %d\n\n", ((QNode*)(pq->end))->proc->pid);
+	if(p->pid == 4) printk("proc 4 popped out into cpu %lld\n", cpuid());}*/
 	queue_unlock(pq);
 	return p;
     }
@@ -120,6 +129,9 @@ void sched(enum procstate new_state)
     if(new_state == RUNNABLE && this != cpus[cpuid()].sched.idle) {
 	queue_lock(pq);
         queue_push(pq, (ListNode*)((this -> schinfo).qnode));
+	/*printk("push runnable list:\n");
+        for(ListNode* it = pq -> begin; it != pq->end; it = it->next) printk("proc %d\n", ((QNode*)it) -> proc -> pid);
+        printk("proc %d\n\n", ((QNode*)(pq->end))->proc->pid);*/
         queue_unlock(pq);
     }
     auto next = pick_next();

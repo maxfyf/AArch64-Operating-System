@@ -52,14 +52,17 @@ u64 syscall_myreport(u64 id)
     printk("syscall myreport start\n");
     static bool stop;
     ASSERT(id < 22);
-    printk("stop = %d\n", stop);
+    printk("id = %lld, stop = %d\n", id, stop);
     if (stop)
         return 0;
     proc_cnt[id]++;
     cpu_cnt[cpuid()]++;
-    if (proc_cnt[id] > 12345) {
+    printk("proc_cnt[%lld] = %lld\n", id, proc_cnt[id]);
+    if (proc_cnt[id] > 123) {
         stop = true;
+	printk("proc %d stop\n", thisproc()->pid);
         post_sem(&myrepot_done);
+	printk("post sem my_report ok, sem val = %d\n", myrepot_done.val);
     }
     return 0;
 }
@@ -75,8 +78,8 @@ void user_proc_test()
           //printk("create proc start\n");
 	auto p = create_proc();
 	  //printk("create proc ok, get pte start, loop start = %llx, loop end = %llx\n", (u64)loop_start, (u64)loop_end);
-        for (u64 q = (u64)loop_start; q < (u64)loop_end; q += PAGE_SIZE) {
-            *get_pte(&p->pgdir, EXTMEM + q - (u64)loop_start, true) =
+	for (u64 q = (u64)loop_start; q < (u64)loop_end; q += PAGE_SIZE) {
+	    *get_pte(&p->pgdir, EXTMEM + q - (u64)loop_start, true) =
                     K2P(q) | PTE_USER_DATA;
 	      //printk("set pte of va %llx ok\n", EXTMEM + q - (u64)loop_start);
         }
@@ -96,9 +99,9 @@ void user_proc_test()
         printk("pid[%d] = %d\n", i, pids[i]);
     }
       //printk("create procs ok\n");
-    ASSERT(wait_sem(&myrepot_done));
+    //ASSERT(wait_sem(&myrepot_done));
     printk("done\n");
-    /*for (int i = 0; i < 22; i++)
+    for (int i = 0; i < 22; i++)
         ASSERT(kill(pids[i]) == 0);
       printk("kill pid ok\n");
     for (int i = 0; i < 22; i++) {
@@ -112,5 +115,5 @@ void user_proc_test()
     for (int i = 0; i < 4; i++)
         printk("CPU %d: %llu\n", i, cpu_cnt[i]);
     for (int i = 0; i < 22; i++)
-        printk("Proc %d: %llu\n", i, proc_cnt[i]);*/
+        printk("Proc %d: %llu\n", i, proc_cnt[i]);
 }

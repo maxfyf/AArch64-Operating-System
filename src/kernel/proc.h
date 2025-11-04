@@ -10,7 +10,7 @@ enum procstate { UNUSED, RUNNABLE, RUNNING, SLEEPING, ZOMBIE };
 typedef struct QNode QNode;
 
 typedef struct UserContext {
-    u64 spsr, elr, sp_el0;
+    u64 spsr, elr;
     u64 x[18];
 } UserContext;
 
