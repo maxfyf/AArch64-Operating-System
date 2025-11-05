@@ -61,12 +61,10 @@ int post_all_sem(Semaphore *sem)
 
 bool _wait_sem(Semaphore *sem)
 {
-    printk("wait sem val = %d\n", sem->val);
     if (--sem->val >= 0) {
         release_spinlock(&sem->lock);
         return true;
     }
-    printk("wait sem val change into %d\n", sem->val);
     WaitData *wait = kalloc(sizeof(WaitData));
     wait->proc = thisproc();
     wait->up = false;
@@ -74,7 +72,6 @@ bool _wait_sem(Semaphore *sem)
     acquire_sched_lock();
     release_spinlock(&sem->lock);
     sched(SLEEPING);
-    printk("wake up, wait->up = %d\n", wait->up);
     acquire_spinlock(&sem->lock); // also the lock for waitdata
     if (!wait->up) // wakeup by other sources
     {
@@ -89,7 +86,6 @@ bool _wait_sem(Semaphore *sem)
 
 void _post_sem(Semaphore *sem)
 {
-    printk("post sem val = %d\n", sem->val);
     if (++sem->val <= 0) {
         ASSERT(!_empty_list(&sem->sleeplist));
         auto wait = container_of(sem->sleeplist.prev, WaitData, slnode);
@@ -97,5 +93,4 @@ void _post_sem(Semaphore *sem)
         _detach_from_list(&wait->slnode);
         activate_proc(wait->proc);
     }
-    printk("post sem val change into %d\n", sem->val);
 }

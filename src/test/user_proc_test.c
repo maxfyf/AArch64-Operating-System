@@ -49,20 +49,20 @@ static Semaphore myrepot_done;
 
 u64 syscall_myreport(u64 id)
 {
-    printk("syscall myreport start\n");
+    //printk("syscall myreport start\n");
     static bool stop;
     ASSERT(id < 22);
-    printk("id = %lld, stop = %d\n", id, stop);
+    //printk("id = %lld, stop = %d\n", id, stop);
     if (stop)
         return 0;
     proc_cnt[id]++;
     cpu_cnt[cpuid()]++;
-    printk("proc_cnt[%lld] = %lld\n", id, proc_cnt[id]);
-    if (proc_cnt[id] > 123) {
+    //printk("proc_cnt[%lld] = %lld\n", id, proc_cnt[id]);
+    if (proc_cnt[id] > 12345) {
         stop = true;
-	printk("proc %d stop\n", thisproc()->pid);
+	//printk("proc %d stop\n", thisproc()->pid);
         post_sem(&myrepot_done);
-	printk("post sem my_report ok, sem val = %d\n", myrepot_done.val);
+	//printk("post sem my_report ok, sem val = %d\n", myrepot_done.val);
     }
     return 0;
 }
@@ -99,11 +99,11 @@ void user_proc_test()
         printk("pid[%d] = %d\n", i, pids[i]);
     }
       //printk("create procs ok\n");
-    //ASSERT(wait_sem(&myrepot_done));
+    ASSERT(wait_sem(&myrepot_done));
     printk("done\n");
     for (int i = 0; i < 22; i++)
         ASSERT(kill(pids[i]) == 0);
-      printk("kill pid ok\n");
+      //printk("kill pid ok\n");
     for (int i = 0; i < 22; i++) {
         int code;
 	  printk("wait for pid start\n");

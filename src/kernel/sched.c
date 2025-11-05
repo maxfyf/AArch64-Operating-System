@@ -69,7 +69,6 @@ bool is_unused(Proc *p)
 bool activate_proc(Proc *p)
 {
     acquire_sched_lock();
-    if(p->pid == 4) printk("activating proc 4, state = %d\n", p->state);
     if(p -> state == RUNNING || p -> state == RUNNABLE) {
 	release_sched_lock();
 	return false;

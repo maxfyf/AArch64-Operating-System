@@ -192,9 +192,9 @@ int kill(int pid)
     acquire_spinlock(&plock);
 	
     acquire_sched_lock();
-    printk("search tree start\n");
+    //printk("search tree start\n");
     Proc* p = search_tree(&root_proc, pid);
-    printk("search tree ok, find %llx\n", (u64)p);
+    //printk("search tree ok, find %llx\n", (u64)p);
     release_sched_lock();
 
     if(is_unused(p)) {
@@ -202,9 +202,9 @@ int kill(int pid)
 	return -1;
     }
     p -> killed = true;
-    printk("start to activate proc\n");
+    //printk("start to activate proc\n");
     activate_proc(p);
-    printk("activate proc ok\n");
+    //printk("activate proc ok\n");
 
     release_spinlock(&plock);
     return 0;
