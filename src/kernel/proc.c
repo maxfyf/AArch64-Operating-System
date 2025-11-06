@@ -140,32 +140,34 @@ NO_RETURN void exit(int code)
     acquire_spinlock(&plock);
 
     Proc* proc = thisproc();
+    //if(proc->killed) printk("exit start\n");
     proc -> exitcode = code;
     post_sem(&(proc -> parent -> childexit));
     
     if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
-    Proc* prev_child, *flag;
-    prev_child = flag = (Proc*)((void*)((proc -> children).next) - PTNODE_OFFSET);
-    _for_in_list(child_iter, &(flag -> ptnode)) {
-	if(prev_child != flag) {
-            _detach_from_list(&(prev_child -> ptnode));
-	    set_parent(prev_child, &root_proc);
-	    if(is_zombie(prev_child)) {
-	        post_sem(&(root_proc.childexit));
+        Proc* prev_child, *flag;
+        prev_child = flag = (Proc*)((void*)((proc -> children).next) - PTNODE_OFFSET);
+        _for_in_list(child_iter, &(flag -> ptnode)) {
+	    if(prev_child != flag) {
+                _detach_from_list(&(prev_child -> ptnode));
+	        set_parent(prev_child, &root_proc);
+	        if(is_zombie(prev_child)) {
+	            post_sem(&(root_proc.childexit));
+	        }
+	        prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+	    } else {
+	        prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
 	    }
-	    prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
-	} else {
-	    prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
-	}
-    }
-    set_parent(flag, &root_proc);
-    if(is_zombie(flag)) {
-        post_sem(&(root_proc.childexit));
-    }
+        }
+        set_parent(flag, &root_proc);
+        if(is_zombie(flag)) {
+            post_sem(&(root_proc.childexit));
+        }
     }
     free_pgdir(&(proc -> pgdir));
     
     acquire_sched_lock();
+    //if(proc -> killed) printk("about to sched zombie\n");
     sched(ZOMBIE);
 
     PANIC();
@@ -199,12 +201,15 @@ int kill(int pid)
 
     if(is_unused(p)) {
         release_spinlock(&plock);
+	//printk("failed in finding proc %d\n", pid);
 	return -1;
     }
     p -> killed = true;
     //printk("start to activate proc\n");
     activate_proc(p);
-    //printk("activate proc ok\n");
+    //printk("activate proc ok, state = %d\n", p->state);
+    //printk("killing proc %d ok\n", pid);
+    //print_queue();
 
     release_spinlock(&plock);
     return 0;

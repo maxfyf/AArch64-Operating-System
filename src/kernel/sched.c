@@ -66,24 +66,30 @@ bool is_unused(Proc *p)
     return r;
 }
 
+void print_queue()
+{
+    if(pq->sz == 0) printk("runnable list is empty\n");
+    else
+    {
+	printk("runnable list:\n");
+        for(ListNode* it = pq -> begin; it != pq->end; it = it->next) printk("proc %d state %d\n", ((QNode*)it) -> proc -> pid, ((QNode*)it) -> proc -> state);
+        printk("proc %d state %d\n\n", ((QNode*)(pq->end))->proc->pid, ((QNode*)(pq->end))->proc->state);
+    }
+}
+
 bool activate_proc(Proc *p)
 {
     acquire_sched_lock();
+    //if(p->killed == 1) {printk("activating proc %d to be killed\n", p->pid);print_queue();}
     if(p -> state == RUNNING || p -> state == RUNNABLE) {
-	release_sched_lock();
-	return false;
-    }
-    else if(p -> state == SLEEPING || p -> state == UNUSED) {
+        release_sched_lock();
+        return false;
+    } else if(p -> state == SLEEPING || p -> state == UNUSED) {
 	p -> state = RUNNABLE;
 	queue_lock(pq);
         queue_push(pq, (ListNode*)((p -> schinfo).qnode));
-	/*if(p -> pid == 4) printk("proc 4 enter queue\n");
-	printk("push runnable list:\n");
-        for(ListNode* it = pq -> begin; it != pq->end; it = it->next) printk("proc %d\n", ((QNode*)it) -> proc -> pid);
-        printk("proc %d\n\n", ((QNode*)(pq->end))->proc->pid);*/
 	queue_unlock(pq);
-    }
-    else return false;
+    } else return false;
     release_sched_lock();
     return true;
 }
@@ -99,12 +105,9 @@ static Proc *pick_next()
 	return cpus[cpuid()].sched.idle;
     } else {
 	Proc *p = ((QNode*)queue_front(pq)) -> proc;
+	//printk("proc %d popped\n", p -> pid);
 	queue_lock(pq);
 	queue_pop(pq);
-	/*if(pq->sz){printk("pop runnable list:\n");
-        for(ListNode* it = pq -> begin; it != pq->end; it = it->next) printk("proc %d\n", ((QNode*)it) -> proc -> pid);
-        printk("proc %d\n\n", ((QNode*)(pq->end))->proc->pid);
-	if(p->pid == 4) printk("proc 4 popped out into cpu %lld\n", cpuid());}*/
 	queue_unlock(pq);
 	return p;
     }
@@ -118,26 +121,30 @@ static void update_this_proc(Proc *p)
 void sched(enum procstate new_state)
 {
     auto this = thisproc();
+    
     if(this -> killed && new_state != ZOMBIE) {
-	release_sched_lock();
-	return;
+        release_sched_lock();
+        return;
     }
-
+    //if(this->killed) printk("proc %d sched zombie start\n", this->pid);
     ASSERT(this->state == RUNNING);
     update_this_state(new_state);
+    //if(this->killed) printk("proc %d update state as %d\n", this->pid, this->state);
     if(new_state == RUNNABLE && this != cpus[cpuid()].sched.idle) {
 	queue_lock(pq);
         queue_push(pq, (ListNode*)((this -> schinfo).qnode));
-	/*printk("push runnable list:\n");
-        for(ListNode* it = pq -> begin; it != pq->end; it = it->next) printk("proc %d\n", ((QNode*)it) -> proc -> pid);
-        printk("proc %d\n\n", ((QNode*)(pq->end))->proc->pid);*/
         queue_unlock(pq);
     }
     auto next = pick_next();
+    //if(this->killed) printk("proc %d pick next proc %d\n", this->pid, next->pid);
+    //if(next->killed) printk("next is killed proc %d\n", next->pid);
     update_this_proc(next);
+    //if(next->state != RUNNABLE) printk("next proc %d isn't runnable\n", next->pid);
     ASSERT(next->state == RUNNABLE);
     next->state = RUNNING;
+    //if(this->killed) printk("proc %d's next proc starts running\n", this->pid);
     if (next != this) {
+	//if(this->killed) printk("proc %d exit -1 ok\n", this->pid);
         attach_pgdir(&next->pgdir);
         if(new_state == ZOMBIE) release_proc_lock();
         swtch(next->kcontext, &this->kcontext);

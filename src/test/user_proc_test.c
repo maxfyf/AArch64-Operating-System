@@ -106,9 +106,9 @@ void user_proc_test()
       //printk("kill pid ok\n");
     for (int i = 0; i < 22; i++) {
         int code;
-	  printk("wait for pid start\n");
+	  //printk("wait for pid start\n");
         int pid = wait(&code);
-        printk("pid %d killed\n", pid);
+        printk("proc %d killed\n", pid);
         ASSERT(code == -1);
     }
     printk("user_proc_test PASS\nRuntime:\n");
