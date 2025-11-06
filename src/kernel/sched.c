@@ -136,6 +136,7 @@ void sched(enum procstate new_state)
         queue_unlock(pq);
     }
     auto next = pick_next();
+    //printk("cpu %lld picks proc %d\n", cpuid(), next->pid);
     //if(this->killed) printk("proc %d pick next proc %d\n", this->pid, next->pid);
     //if(next->killed) printk("next is killed proc %d\n", next->pid);
     update_this_proc(next);

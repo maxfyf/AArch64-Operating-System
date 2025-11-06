@@ -49,6 +49,7 @@ static Semaphore myrepot_done;
 
 u64 syscall_myreport(u64 id)
 {
+    printk("cpuid = %lld, pid = %lld\n", cpuid(), id);
     //printk("syscall myreport start\n");
     static bool stop;
     ASSERT(id < 22);
@@ -116,4 +117,5 @@ void user_proc_test()
         printk("CPU %d: %llu\n", i, cpu_cnt[i]);
     for (int i = 0; i < 22; i++)
         printk("Proc %d: %llu\n", i, proc_cnt[i]);
+    PANIC();
 }

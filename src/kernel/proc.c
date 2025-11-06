@@ -8,14 +8,16 @@
 #include <kernel/pt.h>
 #include <kernel/printk.h>
 #define PTNODE_OFFSET 0x38
+#define MAX_PID 32767
 
 Proc root_proc;
+int prev_pid;
+char* pid_bitmap;
+SpinLock pidlock;
 
 void kernel_entry();
 void proc_entry();
 static SpinLock plock;
-
-int pcnt = NCPU;
 
 void acquire_proc_lock()
 {
@@ -27,9 +29,53 @@ void release_proc_lock()
     release_spinlock(&plock);
 }
 
+void init_pid_bitmap()
+{
+    prev_pid = NCPU - 1;
+    pid_bitmap = (char*)kalloc_page();
+    memset(pid_bitmap, 0xff, PAGE_SIZE);
+    *pid_bitmap = 0xf0;
+    init_spinlock(&pidlock);
+}
+
+int acquire_pid()
+{
+    acquire_spinlock(&pidlock);
+    int pid_flag = prev_pid = (prev_pid == MAX_PID) ? NCPU : (prev_pid + 1);
+    int i, j;
+    while(1) {
+	i = prev_pid >> 3;
+	j = prev_pid & 0x7;
+	if(*(pid_bitmap + i) & (1 << j)) {
+	    *(pid_bitmap + i) ^= (1 << j);
+	    release_spinlock(&pidlock);
+	    return prev_pid;
+	}
+	prev_pid = (prev_pid == MAX_PID) ? NCPU : (prev_pid + 1);
+	if(prev_pid == pid_flag) break;
+    }
+    PANIC();
+}
+
+void release_pid(int pid)
+{
+    acquire_spinlock(&pidlock);
+    int i, j;
+    i = pid >> 3;
+    j = pid & 0x7;
+    *(pid_bitmap + i) |= (1 << j);
+    release_spinlock(&pidlock);
+}
+
+void release_pid_bitmap()
+{
+    kfree_page((void*)pid_bitmap);
+}
+
 void init_kproc()
 {
     init_spinlock(&plock);
+    init_pid_bitmap();
     init_proc(&root_proc);
     root_proc.parent = &root_proc;
     start_proc(&root_proc, kernel_entry, 123456);
@@ -40,8 +86,7 @@ void init_proc(Proc *p)
     acquire_spinlock(&plock);
     
     memset(p, 0, sizeof(*p));
-    p -> pid = pcnt;
-    pcnt++;
+    p -> pid = acquire_pid();
     init_sem(&(p -> childexit), 0);
     init_list_node(&(p -> ptnode));
     init_schinfo(&(p -> schinfo), p);
@@ -130,6 +175,7 @@ int wait(int *exitcode)
     int pid = child -> pid;
     kfree_page(child -> kstack);
     kfree(child);
+    release_pid(pid);
 
     release_spinlock(&plock);
     return pid;
@@ -140,6 +186,7 @@ NO_RETURN void exit(int code)
     acquire_spinlock(&plock);
 
     Proc* proc = thisproc();
+    if(proc == &root_proc) release_pid_bitmap();
     //if(proc->killed) printk("exit start\n");
     proc -> exitcode = code;
     post_sem(&(proc -> parent -> childexit));
