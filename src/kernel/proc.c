@@ -187,7 +187,6 @@ NO_RETURN void exit(int code)
 
     Proc* proc = thisproc();
     if(proc == &root_proc) release_pid_bitmap();
-    //if(proc->killed) printk("exit start\n");
     proc -> exitcode = code;
     post_sem(&(proc -> parent -> childexit));
     
@@ -214,7 +213,6 @@ NO_RETURN void exit(int code)
     free_pgdir(&(proc -> pgdir));
     
     acquire_sched_lock();
-    //if(proc -> killed) printk("about to sched zombie\n");
     sched(ZOMBIE);
 
     PANIC();
@@ -235,28 +233,18 @@ Proc* search_tree(Proc* root, int pid)
 
 int kill(int pid)
 {
-    // TODO:
-    // Set the killed flag of the proc to true and return 0.
-    // Return -1 if the pid is invalid (proc not found).
     acquire_spinlock(&plock);
 	
     acquire_sched_lock();
-    //printk("search tree start\n");
     Proc* p = search_tree(&root_proc, pid);
-    //printk("search tree ok, find %llx\n", (u64)p);
     release_sched_lock();
 
     if(is_unused(p)) {
         release_spinlock(&plock);
-	//printk("failed in finding proc %d\n", pid);
 	return -1;
     }
     p -> killed = true;
-    //printk("start to activate proc\n");
     activate_proc(p);
-    //printk("activate proc ok, state = %d\n", p->state);
-    //printk("killing proc %d ok\n", pid);
-    //print_queue();
 
     release_spinlock(&plock);
     return 0;

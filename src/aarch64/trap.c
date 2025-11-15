@@ -18,7 +18,6 @@ void trap_global_handler(UserContext *context)
     (void)iss;
 
     arch_reset_esr();
-      //u64 far = arch_get_far();
 
     switch (ec) {
     case ESR_EC_UNKNOWN: {
@@ -35,7 +34,6 @@ void trap_global_handler(UserContext *context)
     case ESR_EC_DABORT_EL0:
     case ESR_EC_DABORT_EL1: {
         printk("Page fault\n");
-	//printk("Fault address: %llx\n", far);
         PANIC();
     } break;
     default: {
@@ -44,7 +42,6 @@ void trap_global_handler(UserContext *context)
     }
     }
 
-    // TODO: stop killed process while returning to user space
     if(thisproc()->killed) exit(-1);
 }
 
