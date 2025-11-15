@@ -104,9 +104,9 @@ static Proc *pick_next()
     if(queue_empty(pq)) {
 	return cpus[cpuid()].sched.idle;
     } else {
+	queue_lock(pq);
 	Proc *p = ((QNode*)queue_front(pq)) -> proc;
 	//printk("proc %d popped\n", p -> pid);
-	queue_lock(pq);
 	queue_pop(pq);
 	queue_unlock(pq);
 	return p;
@@ -147,6 +147,7 @@ void sched(enum procstate new_state)
     if (next != this) {
 	//if(this->killed) printk("proc %d exit -1 ok\n", this->pid);
         attach_pgdir(&next->pgdir);
+	//printk("change context\n");
         if(new_state == ZOMBIE) release_proc_lock();
         swtch(next->kcontext, &this->kcontext);
     }

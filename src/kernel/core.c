@@ -11,12 +11,14 @@ NO_RETURN void idle_entry()
     set_cpu_on();
     while (1) {
         yield();
+        //printk("++++ (Core %lld)\n", cpuid());
         if (panic_flag)
             break;
         arch_with_trap
         {
             arch_wfi();
         }
+        //printk("---- (Core %lld)\n", cpuid());
     }
     set_cpu_off();
     arch_stop_cpu();
