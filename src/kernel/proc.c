@@ -7,7 +7,6 @@
 #include <kernel/cpu.h>
 #include <kernel/pt.h>
 #include <kernel/printk.h>
-#define PTNODE_OFFSET 0x38
 #define MAX_PID 32767
 
 Proc root_proc;
@@ -159,7 +158,7 @@ int wait(int *exitcode)
 
     Proc* child = NULL;
     _for_in_list(child_iter, (p -> children).next) {
-        if(is_zombie(child = (Proc*)((void*)child_iter - PTNODE_OFFSET))) {
+        if(is_zombie(child = container_of(child_iter, Proc, ptnode))) {
 	    break;
 	}
     }
@@ -192,7 +191,7 @@ NO_RETURN void exit(int code)
     
     if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
         Proc* prev_child, *flag;
-        prev_child = flag = (Proc*)((void*)((proc -> children).next) - PTNODE_OFFSET);
+        prev_child = flag = container_of((proc -> children).next, Proc, ptnode);
         _for_in_list(child_iter, &(flag -> ptnode)) {
 	    if(prev_child != flag) {
                 _detach_from_list(&(prev_child -> ptnode));
@@ -200,9 +199,9 @@ NO_RETURN void exit(int code)
 	        if(is_zombie(prev_child)) {
 	            post_sem(&(root_proc.childexit));
 	        }
-	        prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+	        prev_child = container_of(child_iter, Proc, ptnode);
 	    } else {
-	        prev_child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+	        prev_child = container_of(child_iter, Proc, ptnode);
 	    }
         }
         set_parent(flag, &root_proc);
@@ -225,7 +224,7 @@ Proc* search_tree(Proc* root, int pid)
     Proc* proc = NULL;
     Proc* child;
     _for_in_list(child_iter, (root -> children).next) {
-	child = (Proc*)((void*)child_iter - PTNODE_OFFSET);
+	child = container_of(child_iter, Proc, ptnode);
 	if((proc = search_tree(child, pid)) != NULL) break;
     }
     return proc;
