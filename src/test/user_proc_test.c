@@ -65,17 +65,16 @@ void user_proc_test()
     extern char loop_start[], loop_end[];
     int pids[22];
     for (int i = 0; i < 22; i++) {
-        auto p = create_proc();
-        for (u64 q = (u64)loop_start; q < (u64)loop_end; q += PAGE_SIZE) {
-            *get_pte(&p->pgdir, EXTMEM + q - (u64)loop_start, true) =
+	auto p = create_proc();
+	for (u64 q = (u64)loop_start; q < (u64)loop_end; q += PAGE_SIZE) {
+	    *get_pte(&p->pgdir, EXTMEM + q - (u64)loop_start, true) =
                     K2P(q) | PTE_USER_DATA;
         }
         ASSERT(p->pgdir.pt);
 
-        // TODO: setup the user context
-        // 1. set x0 = i
-        // 2. set elr = EXTMEM
-        // 3. set spsr = 0
+	p->ucontext->x[0] = i;
+	p->ucontext->elr = EXTMEM;
+	p->ucontext->spsr = 0;
 
         pids[i] = start_proc(p, trap_return, 0);
         printk("pid[%d] = %d\n", i, pids[i]);
@@ -87,7 +86,7 @@ void user_proc_test()
     for (int i = 0; i < 22; i++) {
         int code;
         int pid = wait(&code);
-        printk("pid %d killed\n", pid);
+        printk("proc %d killed\n", pid);
         ASSERT(code == -1);
     }
     printk("user_proc_test PASS\nRuntime:\n");

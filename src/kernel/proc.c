@@ -4,21 +4,77 @@
 #include <aarch64/mmu.h>
 #include <common/list.h>
 #include <common/string.h>
+#include <kernel/cpu.h>
+#include <kernel/pt.h>
 #include <kernel/printk.h>
+#define MAX_PID 32767
 
 Proc root_proc;
+int prev_pid;
+char* pid_bitmap;
+SpinLock pidlock;
 
 void kernel_entry();
 void proc_entry();
+static SpinLock plock;
 
-// init_kproc initializes the kernel process
-// NOTE: should call after kinit
+void acquire_proc_lock()
+{
+    acquire_spinlock(&plock);
+}
+
+void release_proc_lock()
+{
+    release_spinlock(&plock);
+}
+
+void init_pid_bitmap()
+{
+    prev_pid = NCPU - 1;
+    pid_bitmap = (char*)kalloc_page();
+    memset(pid_bitmap, 0xff, PAGE_SIZE);
+    *pid_bitmap = 0xf0;
+    init_spinlock(&pidlock);
+}
+
+int acquire_pid()
+{
+    acquire_spinlock(&pidlock);
+    int pid_flag = prev_pid = (prev_pid == MAX_PID) ? NCPU : (prev_pid + 1);
+    int i, j;
+    while(1) {
+	i = prev_pid >> 3;
+	j = prev_pid & 0x7;
+	if(*(pid_bitmap + i) & (1 << j)) {
+	    *(pid_bitmap + i) ^= (1 << j);
+	    release_spinlock(&pidlock);
+	    return prev_pid;
+	}
+	prev_pid = (prev_pid == MAX_PID) ? NCPU : (prev_pid + 1);
+	if(prev_pid == pid_flag) break;
+    }
+    PANIC();
+}
+
+void release_pid(int pid)
+{
+    acquire_spinlock(&pidlock);
+    int i, j;
+    i = pid >> 3;
+    j = pid & 0x7;
+    *(pid_bitmap + i) |= (1 << j);
+    release_spinlock(&pidlock);
+}
+
+void release_pid_bitmap()
+{
+    kfree_page((void*)pid_bitmap);
+}
+
 void init_kproc()
 {
-    // TODO:
-    // 1. init global resources (e.g. locks, semaphores)
-    // 2. init the root_proc (finished)
-
+    init_spinlock(&plock);
+    init_pid_bitmap();
     init_proc(&root_proc);
     root_proc.parent = &root_proc;
     start_proc(&root_proc, kernel_entry, 123456);
@@ -26,9 +82,19 @@ void init_kproc()
 
 void init_proc(Proc *p)
 {
-    // TODO:
-    // setup the Proc with kstack and pid allocated
-    // NOTE: be careful of concurrency
+    acquire_spinlock(&plock);
+    
+    memset(p, 0, sizeof(*p));
+    p -> pid = acquire_pid();
+    init_sem(&(p -> childexit), 0);
+    init_list_node(&(p -> ptnode));
+    init_schinfo(&(p -> schinfo), p);
+    init_pgdir(&(p -> pgdir));
+    p -> kstack = kalloc_page();
+    p -> kcontext = (KernelContext*)((u64)p -> kstack + PAGE_SIZE - 16 - sizeof(KernelContext) - sizeof(UserContext));
+    p -> ucontext = (UserContext*)((u64)p -> kstack + PAGE_SIZE - 16 - sizeof(UserContext));
+
+    release_spinlock(&plock);
 }
 
 Proc *create_proc()
@@ -38,46 +104,147 @@ Proc *create_proc()
     return p;
 }
 
+void set_parent(Proc *proc, Proc *parent)
+{
+    proc -> parent = parent;
+    init_list_node(&(proc -> ptnode));
+    if((parent -> children).next != NULL && (parent -> children).prev != NULL) {
+        _insert_into_list((parent -> children).next, &(proc -> ptnode));
+        parent -> children = proc -> ptnode;
+    } else {
+	parent -> children = proc -> ptnode;
+    }
+}
+
 void set_parent_to_this(Proc *proc)
 {
-    // TODO: set the parent of proc to thisproc
-    // NOTE: maybe you need to lock the process tree
-    // NOTE: it's ensured that the old proc->parent = NULL
+    acquire_spinlock(&plock);
+
+    set_parent(proc, thisproc());
+
+    release_spinlock(&plock);
 }
 
 int start_proc(Proc *p, void (*entry)(u64), u64 arg)
 {
-    // TODO:
-    // 1. set the parent to root_proc if NULL
-    // 2. setup the kcontext to make the proc start with proc_entry(entry, arg)
-    // 3. activate the proc and return its pid
-    // NOTE: be careful of concurrency
+    acquire_spinlock(&plock);
+
+    if(p -> parent == NULL) {
+	set_parent(p, &root_proc);
+    }
+    p -> kcontext -> lr = (u64)&proc_entry;
+    p -> kcontext -> x0 = (u64)entry;
+    p -> kcontext -> x1 = (u64)arg;
+    int id = p -> pid;
+    activate_proc(p);
+
+    release_spinlock(&plock);
+    return id;
 }
 
 int wait(int *exitcode)
 {
-    // TODO:
-    // 1. return -1 if no children
-    // 2. wait for childexit
-    // 3. if any child exits, clean it up and return its pid and exitcode
-    // NOTE: be careful of concurrency
+    acquire_spinlock(&plock);
+
+    Proc* p = thisproc();
+    if((p -> children).next == NULL && (p -> children).prev == NULL) {
+	release_spinlock(&plock);
+	return -1;
+    }
+
+    release_spinlock(&plock);
+    wait_sem(&(p -> childexit));
+    acquire_spinlock(&plock);
+
+    Proc* child = NULL;
+    _for_in_list(child_iter, (p -> children).next) {
+        if(is_zombie(child = container_of(child_iter, Proc, ptnode))) {
+	    break;
+	}
+    }
+    if(exitcode) *exitcode = child -> exitcode;
+    if((child -> ptnode).next == &(child -> ptnode) && (child -> ptnode).prev == &(child -> ptnode)) {
+	(p -> children).next = NULL;
+	(p -> children).prev = NULL;
+    } else {
+	ListNode* next_ptnode = (child -> ptnode).next;
+        _detach_from_list(&(child -> ptnode));
+	p -> children = *next_ptnode;
+    }
+    int pid = child -> pid;
+    kfree_page(child -> kstack);
+    kfree(child);
+    release_pid(pid);
+
+    release_spinlock(&plock);
+    return pid;
 }
 
 NO_RETURN void exit(int code)
 {
-    // TODO:
-    // 1. set the exitcode
-    // 2. clean up the resources
-    // 3. transfer children to the root_proc, and notify the root_proc if there is zombie
-    // 4. sched(ZOMBIE)
-    // NOTE: be careful of concurrency
+    acquire_spinlock(&plock);
 
-    PANIC(); // prevent the warning of 'no_return function returns'
+    Proc* proc = thisproc();
+    if(proc == &root_proc) release_pid_bitmap();
+    proc -> exitcode = code;
+    post_sem(&(proc -> parent -> childexit));
+    
+    if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
+        Proc* prev_child, *flag;
+        prev_child = flag = container_of((proc -> children).next, Proc, ptnode);
+        _for_in_list(child_iter, &(flag -> ptnode)) {
+	    if(prev_child != flag) {
+                _detach_from_list(&(prev_child -> ptnode));
+	        set_parent(prev_child, &root_proc);
+	        if(is_zombie(prev_child)) {
+	            post_sem(&(root_proc.childexit));
+	        }
+	        prev_child = container_of(child_iter, Proc, ptnode);
+	    } else {
+	        prev_child = container_of(child_iter, Proc, ptnode);
+	    }
+        }
+        set_parent(flag, &root_proc);
+        if(is_zombie(flag)) {
+            post_sem(&(root_proc.childexit));
+        }
+    }
+    free_pgdir(&(proc -> pgdir));
+    
+    acquire_sched_lock();
+    sched(ZOMBIE);
+
+    PANIC();
+}
+
+Proc* search_tree(Proc* root, int pid)
+{
+    if(root -> pid == pid) return root;
+    if((root -> children).prev == NULL && (root -> children).next == NULL) return NULL;
+    Proc* proc = NULL;
+    Proc* child;
+    _for_in_list(child_iter, (root -> children).next) {
+	child = container_of(child_iter, Proc, ptnode);
+	if((proc = search_tree(child, pid)) != NULL) break;
+    }
+    return proc;
 }
 
 int kill(int pid)
 {
-    // TODO:
-    // Set the killed flag of the proc to true and return 0.
-    // Return -1 if the pid is invalid (proc not found).
+    acquire_spinlock(&plock);
+	
+    acquire_sched_lock();
+    Proc* p = search_tree(&root_proc, pid);
+    release_sched_lock();
+
+    if(is_unused(p)) {
+        release_spinlock(&plock);
+	return -1;
+    }
+    p -> killed = true;
+    activate_proc(p);
+
+    release_spinlock(&plock);
+    return 0;
 }
