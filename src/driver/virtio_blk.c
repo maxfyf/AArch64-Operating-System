@@ -115,7 +115,7 @@ int virtio_blk_rw(Buf *b)
     arch_fence();
 
     release_spinlock(&disk.lk);
-    wait_sem(&(b->sem)); 
+    unalertable_wait_sem(&(b->sem)); 
     acquire_spinlock(&disk.lk);
 
     disk.virtq.info[d0].done = 0;

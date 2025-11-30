@@ -57,6 +57,8 @@ typedef struct {
      */
     bool pinned;
 
+    usize timestamp;
+
     /**
         @brief the sleep lock protecting `valid` and `data`.
      */

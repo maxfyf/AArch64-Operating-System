@@ -153,7 +153,7 @@ int wait(int *exitcode)
     }
 
     release_spinlock(&plock);
-    wait_sem(&(p -> childexit));
+    unalertable_wait_sem(&(p -> childexit));
     acquire_spinlock(&plock);
 
     Proc* child = NULL;
@@ -243,7 +243,7 @@ int kill(int pid)
 	return -1;
     }
     p -> killed = true;
-    activate_proc(p);
+    alert_proc(p);
 
     release_spinlock(&plock);
     return 0;
