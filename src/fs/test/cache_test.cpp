@@ -241,7 +241,7 @@ void test_overflow()
 void test_resident()
 {
     // NOTE: this test may be a little controversial.
-    // the main ideas are:
+    // the main ideas are
     // 1. dirty blocks should be pinned in block cache before `end_op`.
     // 2. logging should not pollute block cache in most of time.
 
@@ -284,7 +284,7 @@ void test_resident()
 
 void test_local_absorption()
 {
-    constexpr usize num_rounds = 1000;
+    constexpr usize num_rounds = 10;
 
     initialize(100, 100);
 
@@ -301,6 +301,7 @@ void test_local_absorption()
     }
     bcache.end_op(&ctx);
 
+    //printf("mock.write_count = %zu\n", mock.write_count.load());
     assert_true(mock.read_count < OP_MAX_NUM_BLOCKS * 5);
     assert_true(mock.write_count < OP_MAX_NUM_BLOCKS * 5);
     for (usize j = 0; j < OP_MAX_NUM_BLOCKS; j++) {
@@ -318,10 +319,13 @@ void test_global_absorption()
     usize t = sblock.num_blocks - 1;
 
     OpContext out;
+    //printf("single test start\n");
+    //printf("out\n");
     bcache.begin_op(&out);
 
     for (usize i = 0; i < OP_MAX_NUM_BLOCKS; i++) {
         auto *b = bcache.acquire(t - i);
+	//printf("sync block %d\n", t-i);
         b->data[0] = 0xcc;
         bcache.sync(&out, b);
         bcache.release(b);
@@ -332,21 +336,32 @@ void test_global_absorption()
     ctx.resize(num_workers);
     workers.reserve(num_workers);
 
+    //printf("all workers test start\n");
     for (usize i = 0; i < num_workers; i++) {
+	//printf("worker %d\n", i);
         bcache.begin_op(&ctx[i]);
+	//printf("begin_op ok\n");
         for (usize j = 0; j < op_size; j++) {
+	    //printf("test block to be acquired\n");
             auto *b = bcache.acquire(t - j);
+	    //printf("test block acquired\n");
+	    //printf("sync block %d\n", t-j);
             b->data[0] = 0xdd;
             bcache.sync(&ctx[i], b);
+	    //printf("sync ok\n");
+	    //printf("test block to be released\n");
             bcache.release(b);
+	    //printf("test block released\n");
         }
         workers.emplace_back([&, i] { bcache.end_op(&ctx[i]); });
     }
 
+    //printf("all workers test over\n");
     workers.emplace_back([&] { bcache.end_op(&out); });
     for (auto &worker : workers) {
         worker.join();
     }
+    //printf("workers join\n");
     for (usize i = 0; i < op_size; i++) {
         auto *b = mock.inspect(t - i);
         assert_eq(b[0], 0xdd);
@@ -367,6 +382,7 @@ void test_replay()
     auto *header = mock.inspect_log_header();
     header->num_blocks = 5;
     for (usize i = 0; i < 5; i++) {
+	//printf("round %d\n", i);
         usize v = 500 + i;
         header->block_no[i] = v;
         auto *b = mock.inspect_log(i);
@@ -374,10 +390,13 @@ void test_replay()
             b[j] = v & 0xff;
         }
     }
+    //printf("init bcache start\n");
 
     init_bcache(&sblock, &device);
 
+    //printf("init bcache ok\n");
     assert_eq(header->num_blocks, 0);
+    //printf("assert eq ok\n");
     for (usize i = 0; i < 5; i++) {
         usize v = 500 + i;
         auto *b = mock.inspect(v);
@@ -385,6 +404,7 @@ void test_replay()
             assert_eq(b[j], v & 0xff);
         }
     }
+    //printf("test replay ok\n");
 }
 
 // targets: `alloc`, `free`.

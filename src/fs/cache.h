@@ -106,6 +106,9 @@ typedef struct {
         @note only required by our test. Do NOT remove it.
      */
     usize ts;
+
+    usize block_no[OP_MAX_NUM_BLOCKS];
+    usize new_block_cnt;
 } OpContext;
 
 
