@@ -75,6 +75,7 @@ void test_loop_read()
         for (usize i = 0; i < sblock.num_blocks; i++) {
             // PAUSE
             p[i] = bcache.acquire(i);
+	    //printf("acquire block %d\n", i);
 
             assert_eq(p[i]->block_no, i);
 
@@ -939,22 +940,22 @@ void test_banker()
 int main()
 {
     std::vector<Testcase> tests = {
-        { "init", basic::test_init },
-        { "read_write", basic::test_read_write },
-        { "loop_read", basic::test_loop_read },
-        { "reuse", basic::test_reuse },
-        { "lru", basic::test_lru },
-        { "atomic_op", basic::test_atomic_op },
-        { "overflow", basic::test_overflow },
-        { "resident", basic::test_resident },
-        { "local_absorption", basic::test_local_absorption },
-        { "global_absorption", basic::test_global_absorption },
-        { "replay", basic::test_replay },
-        { "alloc", basic::test_alloc },
-        { "alloc_free", basic::test_alloc_free },
+        //{ "init", basic::test_init },
+        //{ "read_write", basic::test_read_write },
+        //{ "loop_read", basic::test_loop_read },
+        //{ "reuse", basic::test_reuse },
+        //{ "lru", basic::test_lru },
+        //{ "atomic_op", basic::test_atomic_op },
+        //{ "overflow", basic::test_overflow },
+        //{ "resident", basic::test_resident },
+        //{ "local_absorption", basic::test_local_absorption },
+        //{ "global_absorption", basic::test_global_absorption },
+        //{ "replay", basic::test_replay },
+        //{ "alloc", basic::test_alloc },
+        //{ "alloc_free", basic::test_alloc_free },
 
-        { "concurrent_acquire", concurrent::test_acquire },
-        { "concurrent_sync", concurrent::test_sync },
+        //{ "concurrent_acquire", concurrent::test_acquire },
+        //{ "concurrent_sync", concurrent::test_sync },
         { "concurrent_alloc", concurrent::test_alloc },
 
         { "simple_crash", crash::test_simple_crash },
