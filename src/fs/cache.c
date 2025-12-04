@@ -31,7 +31,6 @@ static const BlockDevice *device;
  */
 static SpinLock lock;
 
-static SpinLock cache_lock;
 static usize cached_block_num;
 static usize data_start;
 
@@ -126,7 +125,7 @@ static Block *cache_acquire(usize block_no) {
     Block *block = NULL, *temp;
     usize mark;
     //printk("cache blocks: \n");
-    acquire_spinlock(&cache_lock);
+    acquire_spinlock(&lock);
     //printk("next block no = %d, this block no = %d, prev block no = %d\n", container_of(head.next, Block, node)->block_no, container_of(head.next->prev, Block, node)->block_no, container_of(head.prev, Block, node)->block_no);
     if(head.next != NULL && head.prev != NULL) {
 	_for_in_list(it, head.next) {
@@ -138,7 +137,7 @@ static Block *cache_acquire(usize block_no) {
 	    }
         }
     }
-    release_spinlock(&cache_lock);
+    release_spinlock(&lock);
     //printk("\n");
     if(block == NULL) {
 	//printk("block not found in cache\n");
@@ -146,7 +145,7 @@ static Block *cache_acquire(usize block_no) {
             //printk("evict start\n");
             Block* evicted_block = NULL;
             mark = cached_block_num;
-	    acquire_spinlock(&cache_lock);
+	    acquire_spinlock(&lock);
             _for_in_list(it, head.next) {
                 temp = container_of(it, Block, node);
                 if(temp->pinned == false && temp->timestamp < mark) mark = temp->timestamp;
@@ -162,7 +161,7 @@ static Block *cache_acquire(usize block_no) {
                 _detach_from_list(&(evicted_block->node));
                 evicted_block->node.next = evicted_block->node.prev = NULL;
                 head = *next_node;
-	        release_spinlock(&cache_lock);
+	        release_spinlock(&lock);
                 if(!evicted_block->acquired) kfree(evicted_block);
                 cached_block_num--;
                 //printk("evict ok\n");
@@ -176,11 +175,11 @@ static Block *cache_acquire(usize block_no) {
         init_block(block);
 	block->block_no = block_no;
 	//printk("cache block info ok\n");
-	acquire_spinlock(&cache_lock);
+	acquire_spinlock(&lock);
 	if (cached_block_num > 1) _insert_into_list(head.next, &(block->node));
 	else init_list_node(&(block->node));
 	head = block->node;
-	release_spinlock(&cache_lock);
+	release_spinlock(&lock);
 	//printk("insert into list ok\n");
 	device_read(block);
 	//printk("read data ok\n");
@@ -189,13 +188,13 @@ static Block *cache_acquire(usize block_no) {
 	//printk("block found in cache\n");
 	mark = block->timestamp;
 	//printk("have mark = %lld\n", block->timestamp);
-	acquire_spinlock(&cache_lock);
+	acquire_spinlock(&lock);
 	_for_in_list(it, head.next) {
 	    //printk("iterating\n");
 	    temp = container_of(it, Block, node);
 	    if(temp->timestamp > mark) temp->timestamp--;
 	}
-	release_spinlock(&cache_lock);
+	release_spinlock(&lock);
 	//printk("update timestamps ok\n");
 	block->timestamp = cached_block_num - 1;
 	//printk("update its own timestamp ok\n");
@@ -219,7 +218,6 @@ static void cache_release(Block *block) {
 
     //printk("release block %d start\n", block->block_no);
     block->acquired = false;
-    if(block->node.next == NULL && block->node.prev == NULL) kfree(block);
     //printk("about to post sem\n");
     post_sem(&(block->lock));
     //printk("release block %d ok\n", block->block_no);
@@ -233,7 +231,6 @@ void init_bcache(const SuperBlock *_sblock, const BlockDevice *_device) {
 
     //printk("sblock and device set\n");
     // TODO
-    init_spinlock(&cache_lock);
     cached_block_num = 0;
     //printk("cache set\n");
 
@@ -380,7 +377,7 @@ static void cache_end_op(OpContext *ctx) {
 	//printk("write ok\n");
 	cache_release(block);
 	cache_release(log_block);
-	log.rm -= OP_MAX_NUM_BLOCKS - ctx->new_block_cnt;
+	log.rm += OP_MAX_NUM_BLOCKS - ctx->new_block_cnt;
     }
     log.commit_cnt++;
     
@@ -443,7 +440,6 @@ static usize cache_alloc(OpContext *ctx) {
 	//printk("bitmap_no = %d, offset = %d\n", bitmap_no, offset);
 	bitmap_block = cache_acquire(sblock->bitmap_start + bitmap_no);
 	bitmap = (BitmapCell*)(bitmap_block->data);
-	//printk("data[11] = %d, data[12] = %d, data[13] = %d\n", bitmap_block->data[11], bitmap_block->data[12], bitmap_block->data[13]);
         if(!bitmap_get(bitmap, offset)) break;
 	cache_release(bitmap_block);
 	//printk("next index = %d\n", index);
