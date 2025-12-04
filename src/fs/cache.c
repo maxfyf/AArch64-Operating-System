@@ -100,6 +100,7 @@ static void init_block(Block *block) {
     init_list_node(&block->node);
     block->acquired = false;
     block->pinned = false;
+    //printk("init block: change pinned state of block no %d into false\n", block->block_no);
 
     init_sleeplock(&block->lock);
     block->valid = false;
@@ -124,27 +125,27 @@ static Block *cache_acquire(usize block_no) {
 
     Block *block = NULL, *temp;
     usize mark;
-    //printk("cache blocks: \n");
     acquire_spinlock(&lock);
+    //printk("cache blocks: \n");
     //printk("next block no = %d, this block no = %d, prev block no = %d\n", container_of(head.next, Block, node)->block_no, container_of(head.next->prev, Block, node)->block_no, container_of(head.prev, Block, node)->block_no);
     if(head.next != NULL && head.prev != NULL) {
 	_for_in_list(it, head.next) {
 	    temp = container_of(it, Block, node);
-	    //printk("block %d\n", temp->block_no);
+	    //printk("%d ", temp->block_no);
             if(temp->block_no == block_no) {
 	        block = temp;
 	        break;
 	    }
         }
     }
-    release_spinlock(&lock);
-    //printk("\n");
+    //release_spinlock(&lock);
+    //printk("\n\n");
     if(block == NULL) {
-	//printk("block not found in cache\n");
+	//printk("block %d not found in cache\n", block_no);
 	if(cached_block_num >= EVICTION_THRESHOLD) {
             Block* evicted_block = NULL;
             mark = sblock->num_data_blocks;
-	    acquire_spinlock(&lock);
+	    //acquire_spinlock(&lock);
             _for_in_list(it, head.next) {
                 temp = container_of(it, Block, node);
                 if(temp->pinned == false && temp->acquired == false && temp->timestamp < mark) mark = temp->timestamp;
@@ -157,54 +158,61 @@ static Block *cache_acquire(usize block_no) {
                     else if(temp->timestamp == mark) evicted_block = temp;
                 }
                 //printk("evict block no %d\n", evicted_block->block_no);
+		//ASSERT(evicted_block->acquired == false);
 	        ListNode *next_node = evicted_block->node.next;
                 _detach_from_list(&(evicted_block->node));
+                head = *next_node;
 		evicted_block->node.next = evicted_block->node.prev = NULL;
                 evicted_block->node.next = evicted_block->node.prev = NULL;
-                head = *next_node;
-	        release_spinlock(&lock);
+	        //release_spinlock(&lock);
                 kfree(evicted_block);
                 cached_block_num--;
                 //printk("evict ok\n");
-            } else release_spinlock(&lock);
+            } //else release_spinlock(&lock);
         }
 
 	block = (Block*)kalloc(sizeof(Block));
-        //printk("cache block allocated\n");
+        //printk("cache block %d allocated\n", block_no);
 	block->timestamp = cached_block_num;
 	cached_block_num++;
         init_block(block);
 	block->block_no = block_no;
 	//printk("cache block info ok\n");
-	acquire_spinlock(&lock);
+	//acquire_spinlock(&lock);
 	//printk("insert into list start\n");
 	if (cached_block_num > 1) _insert_into_list(head.next, &(block->node));
 	else init_list_node(&(block->node));
 	head = block->node;
-	release_spinlock(&lock);
+	//release_spinlock(&lock);
 	//printk("insert into list ok\n");
 	device_read(block);
 	//printk("read data ok\n");
 	block->valid = true;
     } else {
-	//printk("block found in cache\n");
+	//printk("block %d found in cache\n");
 	mark = block->timestamp;
 	//printk("have mark = %lld\n", block->timestamp);
-	acquire_spinlock(&lock);
+	//acquire_spinlock(&lock);
 	_for_in_list(it, head.next) {
 	    //printk("iterating\n");
 	    temp = container_of(it, Block, node);
 	    if(temp->timestamp > mark) temp->timestamp--;
 	}
-	release_spinlock(&lock);
+	//release_spinlock(&lock);
 	//printk("update timestamps ok\n");
 	block->timestamp = cached_block_num - 1;
 	//printk("update its own timestamp ok\n");
     }
-    //printk("wait_sem start\n");
-    wait_sem(&(block->lock));
-    //printk("wait_sem ok\n");
+    //printk("wait_sem for block %d start, block_no = %d, addr = %llx\n", block_no, block->block_no, (u64)block);
+    while(block->acquired) {
+	release_spinlock(&lock);
+	wait_sem(&(block->lock));
+	acquire_spinlock(&lock);
+    }
+    //printk("wait_sem ok for block %d, block_no = %d, addr = %llx\n", block_no, block->block_no, (u64)block);
+    //ASSERT(block->block_no == block_no);
     block->acquired = true;
+    release_spinlock(&lock);
     //printk("acquire block %d ok\n", block_no);
     return block;
 }
@@ -285,13 +293,18 @@ void init_bcache(const SuperBlock *_sblock, const BlockDevice *_device) {
     //printk("bitmap set\n");
 }
 
+//static usize label = 0;
+
 // see `cache.h`.
 static void cache_begin_op(OpContext *ctx) {
     // TODO
     ASSERT(ctx);
-    while(log.checkpointing || log.rm < OP_MAX_NUM_BLOCKS)
-	wait_sem(&(log.sem));
     acquire_spinlock(&lock);
+    while(log.checkpointing || log.rm < OP_MAX_NUM_BLOCKS) {
+	release_spinlock(&lock);
+	wait_sem(&(log.sem));
+	acquire_spinlock(&lock);
+    }
 
     log.atom_op_cnt++;
     ctx->rm = OP_MAX_NUM_BLOCKS;
@@ -309,9 +322,11 @@ static void cache_sync(OpContext *ctx, Block *block) {
     if(ctx == NULL) {
 	device_write(block);
 	block->pinned = false;
+	//printk("sync with null ctx: change pinned state of block no %d into false\n", block->block_no);
 	return;
     }
 
+    acquire_spinlock(&lock);
     bool recorded = false;
     for(usize i = 0; i < OP_MAX_NUM_BLOCKS - ctx->rm; i++) {
 	if(ctx->block_no[i] == block->block_no) {
@@ -320,11 +335,10 @@ static void cache_sync(OpContext *ctx, Block *block) {
 	}
     }
     if(!recorded) {
-	if(ctx->rm == 0) PANIC();
+	ASSERT(ctx->rm);
 	ctx->block_no[OP_MAX_NUM_BLOCKS - ctx->rm] = block->block_no;
 	ctx->rm--;
     }
-
     usize mark = header.num_blocks;
     for(usize i = 0; i < header.num_blocks; i++) {
         if(header.block_no[i] == block->block_no) {
@@ -333,13 +347,21 @@ static void cache_sync(OpContext *ctx, Block *block) {
         }
     }
     if(mark == header.num_blocks) {
+	//printk("label %d: lock acquired\n", label);
 	block->pinned = true;
-	acquire_spinlock(&lock);
 	header.block_no[header.num_blocks] = block->block_no;
+	//printk("label %d: map data block no %d to log block no %d; pinned state = %d\n", label, block->block_no, header.num_blocks, block->pinned);
 	header.num_blocks++;
+	/*printk("header.num_blocks = %d\n", header.num_blocks);
+        for(usize i = 0; i < header.num_blocks; i++) {
+            printk("%d ", header.block_no[i]);
+        }
+        printk("\n");*/
 	ctx->new_block_cnt++;
-	release_spinlock(&lock);
-    }
+	//printk("label %d: lock released\n", label);
+	//label++;
+    } else if(block->pinned == false) { /*printk("block no %d with wrong pinned state\n", block->block_no);*/ PANIC(); }
+    release_spinlock(&lock);
 }
 
 // see `cache.h`.
@@ -377,14 +399,14 @@ static void cache_end_op(OpContext *ctx) {
     }
     log.rm += OP_MAX_NUM_BLOCKS - ctx->new_block_cnt;
     log.commit_cnt++;
-    printk("released block num: %d\n", OP_MAX_NUM_BLOCKS - ctx->new_block_cnt);
-    printk("start op num = %d, end op num = %d\n", log.atom_op_cnt, log.commit_cnt);
-    printk("log block num = %d, with %d empty\n", LOG_MAX_SIZE - 1, log.rm);
-    printk("header.num_blocks = %d\n", header.num_blocks);
+    //printk("released block num: %d\n", OP_MAX_NUM_BLOCKS - ctx->new_block_cnt);
+    //printk("start op num = %d, end op num = %d\n", log.atom_op_cnt, log.commit_cnt);
+    //printk("log block num = %d, with %d empty\n", LOG_MAX_SIZE - 1, log.rm);
+    /*printk("header.num_blocks = %d\n", header.num_blocks);
     for(usize i = 0; i < header.num_blocks; i++) {
 	printk("%d ", header.block_no[i]);
     }
-    printk("\n\n");
+    printk("\n\n");*/
     
     //printk("atom op cnt = %d, commit cnt = %d\n", log.atom_op_cnt, log.commit_cnt);
     if(log.commit_cnt == log.atom_op_cnt) {
@@ -405,13 +427,6 @@ static void cache_end_op(OpContext *ctx) {
             cache_release(log_block);
 	    cache_release(block);
         }
-	for(usize i = 0; i < header.num_blocks; i++) {
-	    release_spinlock(&lock);
-	    Block* block = cache_acquire(header.block_no[i]);
-	    acquire_spinlock(&lock);
-	    block->pinned = false;
-	    cache_release(block);
-	}
         memset(&header, 0, sizeof(LogHeader));
         memset(header_ptr, 0, sizeof(LogHeader));
         device_write(log_header_block);
@@ -422,11 +437,18 @@ static void cache_end_op(OpContext *ctx) {
 	log.rm = LOG_MAX_SIZE - 1;
 	log.checkpointing = false;
 	//printk("checkpoint ok\n");
-    }
-    //printk("end op ok\n");
+        release_spinlock(&lock);
+        //printk("end op lock released\n");
+	
+	for(usize i = 0; i < header.num_blocks; i++) {
+            Block* block = cache_acquire(header.block_no[i]);
+            block->pinned = false;
+	    printk("end op: change pinned state of block no %d into false\n", block->block_no);
+            cache_release(block);
+        }
 
-    release_spinlock(&lock);
-    //printk("end op lock released\n");
+    } else release_spinlock(&lock);
+    //printk("end op ok\n");
 }
 
 // see `cache.h`.
