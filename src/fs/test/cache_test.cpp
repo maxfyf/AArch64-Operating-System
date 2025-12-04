@@ -624,6 +624,7 @@ void test_alloc()
         workers.emplace_back([&, i] {
             usize t = 250 * i;
             for (usize j = 0; j < 250; j++) {
+	        printf("i = %d, j = %d\n", i, j);
                 OpContext ctx;
                 bcache.begin_op(&ctx);
                 bno[t + j] = bcache.alloc(&ctx);
