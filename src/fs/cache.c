@@ -32,6 +32,7 @@ static const BlockDevice *device;
 static SpinLock lock;
 static SpinLock cache_lock;
 static usize cached_block_num;
+static usize data_start;
 static SpinLock bitmap_lock;
 
 /**
@@ -70,7 +71,7 @@ struct {
     Semaphore sem;
 } log;
 
-static BitmapCell *bitmap;
+static usize data_block_bitmap_num;
 static usize index;
 
 // read the content from disk.
@@ -181,7 +182,7 @@ static Block *cache_acquire(usize block_no) {
 	release_spinlock(&cache_lock);
 	//printk("insert into list ok\n");
 	device_read(block);
-	if(block_no == 4) printk("read data ok\n");
+	//printk("read data ok\n");
 	block->valid = true;
     } else {
 	//printk("block found in cache\n");
@@ -278,28 +279,23 @@ void init_bcache(const SuperBlock *_sblock, const BlockDevice *_device) {
 	//printk("replay ok\n");
     }
     release_spinlock(&lock);
-    printk("data recovered\n");
+    //printk("data recovered\n");
 
     init_spinlock(&bitmap_lock);
-    acquire_spinlock(&bitmap_lock);
-    Block* bitmap_block = cache_acquire(sblock->bitmap_start);
-    Bitmap(bitmap_array, sblock->num_data_blocks);
-    bitmap = bitmap_array;
-    memcpy(bitmap, bitmap_block->data, BITMAP_TO_NUM_CELLS(sblock->num_data_blocks));
-    index = sblock->num_data_blocks - 1;
-    cache_release(bitmap_block);
-    release_spinlock(&bitmap_lock);
-    printk("bitmap set\n");
+    data_block_bitmap_num = (sblock->num_data_blocks + BIT_PER_BLOCK - 1) / BIT_PER_BLOCK;
+    data_start = sblock->bitmap_start + data_block_bitmap_num;
+    index = 0;
+    //printk("bitmap set\n");
 }
 
 // see `cache.h`.
 static void cache_begin_op(OpContext *ctx) {
     // TODO
+    ASSERT(ctx);
     while(log.checkpointing || log.rm < OP_MAX_NUM_BLOCKS)
 	wait_sem(&(log.sem));
     acquire_spinlock(&lock);
 
-    if(ctx == NULL) PANIC();
     log.atom_op_cnt++;
     ctx->rm = OP_MAX_NUM_BLOCKS;
     ctx->new_block_cnt = 0;
@@ -354,6 +350,7 @@ static void cache_sync(OpContext *ctx, Block *block) {
 // see `cache.h`.
 static void cache_end_op(OpContext *ctx) {
     // TODO
+    ASSERT(ctx);
     acquire_spinlock(&lock);
     //printk("end op lock acquired\n");
 
@@ -432,20 +429,36 @@ static void cache_end_op(OpContext *ctx) {
 // see `cache.h`.
 static usize cache_alloc(OpContext *ctx) {
     // TODO
+    ASSERT(ctx);
     acquire_spinlock(&bitmap_lock);
 
     usize flag = index;
-    index = (index == sblock->num_data_blocks - 1) ? 0 : (index + 1);
-    while(index != flag) {
-        if(!bitmap_get(bitmap, index)) break;
+    //printk("flag = %d\n", flag);
+    //printk("BIT_PER_BLOCK = %d, data block num = %d\n", BIT_PER_BLOCK, sblock->num_data_blocks);
+    BitmapCell* bitmap;
+    Block* bitmap_block;
+    usize bitmap_no, offset;
+    bool start = true;
+    do {
+	//printk("get index %d\n", index);
+	bitmap_no = (data_start + index) / BIT_PER_BLOCK;
+	offset = (data_start + index) % BIT_PER_BLOCK;
+	//printk("bitmap_no = %d, offset = %d\n", bitmap_no, offset);
+	bitmap_block = cache_acquire(sblock->bitmap_start + bitmap_no);
+	bitmap = (BitmapCell*)(bitmap_block->data);
+	//printk("data[11] = %d, data[12] = %d, data[13] = %d\n", bitmap_block->data[11], bitmap_block->data[12], bitmap_block->data[13]);
+        if(!bitmap_get(bitmap, offset)) break;
+	cache_release(bitmap_block);
         index = (index == sblock->num_data_blocks - 1) ? 0 : (index + 1);
-    }
-    if(index == flag) PANIC();
-    bitmap_set(bitmap, index);
-    usize data_block_no = index + sblock->num_data_blocks;
+	//printk("next index = %d\n", index);
+	start = false;
+    } while(index != flag);
+    if(index == flag && !start) PANIC();
+    usize data_block_no = data_start + index;
     
-    Block* bitmap_block = cache_acquire(sblock->bitmap_start);
-    memcpy(bitmap_block->data, bitmap, BITMAP_TO_NUM_CELLS(sblock->num_data_blocks));
+    bitmap_set(bitmap, offset);
+    //printk("alloc bit %d in block %d with offset %d\n", index, bitmap_no, offset);
+    //printk("data[0] = %d\n", bitmap_block->data[0]);
     cache_sync(ctx, bitmap_block);
     cache_release(bitmap_block);
     Block* block = cache_acquire(data_block_no);
@@ -460,13 +473,19 @@ static usize cache_alloc(OpContext *ctx) {
 // see `cache.h`.
 static void cache_free(OpContext *ctx, usize block_no) {
     // TODO
+    ASSERT(ctx);
     acquire_spinlock(&bitmap_lock);
 
-    usize index = block_no - sblock->num_data_blocks;
-    bitmap_clear(bitmap, index);
-
-    Block* bitmap_block = cache_acquire(sblock->bitmap_start);
-    memcpy(bitmap_block->data, bitmap, BITMAP_TO_NUM_CELLS(sblock->num_data_blocks));
+    BitmapCell* bitmap;
+    Block* bitmap_block;
+    usize bitmap_no, offset;
+    bitmap_no = block_no / BIT_PER_BLOCK;
+    offset = block_no % BIT_PER_BLOCK;
+    bitmap_block = cache_acquire(sblock->bitmap_start + bitmap_no);
+    bitmap = (BitmapCell*)(bitmap_block->data);
+    
+    bitmap_clear(bitmap, offset);
+    //printk("free bit %d in block %d with offset %d\n", index, bitmap_no, offset);
     cache_sync(ctx, bitmap_block);
     cache_release(bitmap_block);
 
