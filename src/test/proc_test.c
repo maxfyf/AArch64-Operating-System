@@ -130,7 +130,7 @@ static void proc_test_1()
         int code, id;
         id = wait(&code);
         ASSERT(pid[code] == id);
-        printk("proc %d exit\n", code);
+	printk("proc %d exit\n", code);
     }
     exit(0);
 }
@@ -144,7 +144,7 @@ void proc_test()
     while (1) {
         int code;
         int id = wait(&code);
-        if (id == -1)
+	if (id == -1)
             break;
         if (id == pid)
             ASSERT(code == 0);

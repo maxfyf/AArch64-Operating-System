@@ -34,6 +34,7 @@ void kalloc_test() {
         p[i][j] = kalloc_page();
         if (!p[i][j] || ((u64)p[i][j] & 4095))
             FAIL("FAIL: kalloc_page() = %p\n", p[i][j]);
+
         memset(p[i][j], i ^ j, PAGE_SIZE);
     }
     for (int j = 0; j < y; j++) {
@@ -41,7 +42,7 @@ void kalloc_test() {
         for (int k = 0; k < PAGE_SIZE; k++)
             if (((u8 *)p[i][j])[k] != m)
                 FAIL("FAIL: page[%d][%d] wrong\n", i, j);
-        kfree_page(p[i][j]);
+	kfree_page(p[i][j]);
     }
     SYNC(2)
     if (kalloc_page_cnt.count != r)

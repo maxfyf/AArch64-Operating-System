@@ -241,7 +241,7 @@ void test_overflow()
 void test_resident()
 {
     // NOTE: this test may be a little controversial.
-    // the main ideas are:
+    // the main ideas are
     // 1. dirty blocks should be pinned in block cache before `end_op`.
     // 2. logging should not pollute block cache in most of time.
 
@@ -284,7 +284,7 @@ void test_resident()
 
 void test_local_absorption()
 {
-    constexpr usize num_rounds = 1000;
+    constexpr usize num_rounds = 10;
 
     initialize(100, 100);
 

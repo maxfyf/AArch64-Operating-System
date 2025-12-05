@@ -3,6 +3,9 @@
 #include <kernel/printk.h>
 #include <kernel/sched.h>
 #include <test/test.h>
+#include <common/string.h>
+#include <common/buf.h>
+#include <driver/virtio.h>
 
 volatile bool panic_flag;
 
@@ -25,14 +28,18 @@ NO_RETURN void idle_entry()
 NO_RETURN void kernel_entry()
 {
     printk("Hello world! (Core %lld)\n", cpuid());
-    // proc_test();
+    proc_test();
     // vm_test();
-    // user_proc_test();
-    io_test();
+    user_proc_test();
+    // io_test();
 
-    /* LAB 4 TODO 3 BEGIN */
-    
-    /* LAB 4 TODO 3 END */
+    Buf b;
+    memset(&b, 0, sizeof(Buf));
+    virtio_blk_rw(&b);
+    int lba_sector = *(int*)&b.data[0x1CE + 0x8];
+    int sector_num = *(int*)&b.data[0x1CE + 0xC];
+    (void)lba_sector;
+    (void)sector_num;
 
     while (1)
         yield();
