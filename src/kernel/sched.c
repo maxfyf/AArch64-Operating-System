@@ -70,10 +70,6 @@ bool _activate_proc(Proc *p, bool onalert)
 {
     acquire_sched_lock();
     
-    // TODO:(Lab5 new)
-    // if the proc->state is RUNNING/RUNNABLE, do nothing and return false
-    // if the proc->state is SLEEPING/UNUSED, set the process state to RUNNABLE, add it to the sched queue, and return true
-    // if the proc->state is DEEPSLEEPING, do nothing if onalert or activate it if else, and return the corresponding value.
     if(p -> state == RUNNING || p -> state == RUNNABLE || (p -> state == DEEPSLEEPING && onalert)) {
         release_sched_lock();
         return false;
