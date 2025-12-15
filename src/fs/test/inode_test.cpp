@@ -23,20 +23,26 @@ static OpContext _ctx, *ctx = &_ctx;
 void test_alloc()
 {
     mock.begin_op(ctx);
+    //printf("test alloc start\n");
     usize ino = inodes.alloc(ctx, INODE_REGULAR);
+    //printf("alloc regular inode ok\n");
 
     assert_eq(mock.count_inodes(), 1);
     mock.end_op(ctx);
     assert_eq(mock.count_inodes(), 2);
 
+    //printf("get inode %llu start\n", ino);
     auto *p = inodes.get(ino);
+    //printf("get inode ok\n");
 
     inodes.lock(p);
-    // printf("hello\n");
+      // printf("hello\n");
     inodes.unlock(p);
 
     mock.begin_op(ctx);
+    //printf("put inode start\n");
     inodes.put(ctx, p);
+    //printf("put inode ok\n");
 
     assert_eq(mock.count_inodes(), 2);
     mock.end_op(ctx);
@@ -74,11 +80,14 @@ void test_touch()
     inodes.lock(p);
 
     for (usize i = 2; i < mock.num_inodes; i++) {
-        mock.begin_op(ctx);
+        //printf("round %u\n", i - 2);
+	mock.begin_op(ctx);
         usize ino = inodes.alloc(ctx, INODE_REGULAR);
+	//printf("alloc regular inode %u\n", ino);
         inodes.insert(ctx, p, std::to_string(i).data(), ino);
 
         auto *q = inodes.get(ino);
+	//printf("no of q = %llu\n", q->inode_no);
         inodes.lock(q);
         assert_eq(q->entry.type, INODE_REGULAR);
         assert_eq(q->entry.major, 0);
@@ -89,10 +98,12 @@ void test_touch()
         for (usize j = 0; j < INODE_NUM_DIRECT; j++) {
             assert_eq(q->entry.addrs[j], 0);
         }
+	//printf("data of inode %u passed\n", ino);
 
         q->entry.num_links++;
 
         inodes.sync(ctx, q, true);
+	//printf("sync ok\n");
 
         inodes.unlock(q);
         inodes.put(ctx, q);
@@ -100,6 +111,7 @@ void test_touch()
         assert_eq(mock.count_inodes(), i - 1);
         mock.end_op(ctx);
         assert_eq(mock.count_inodes(), i);
+	//printf("inode %llu ok\n", ino);
     }
 
     usize n = mock.num_inodes - 1;
@@ -107,6 +119,7 @@ void test_touch()
         mock.begin_op(ctx);
         usize index = 10086;
         assert_ne(inodes.lookup(p, std::to_string(i).data(), &index), 0);
+	//printf("check lookup of file %s\n", std::to_string(i).data());
         assert_ne(index, 10086);
         inodes.remove(ctx, p, index);
 
@@ -116,6 +129,7 @@ void test_touch()
         inodes.sync(ctx, q, true);
         inodes.unlock(q);
         inodes.put(ctx, q);
+	//printf("clear num_links of inode %llu", q->inode_no);
 
         assert_eq(mock.count_inodes(), n);
         mock.end_op(ctx);
@@ -193,10 +207,12 @@ void test_small_file()
     inodes.lock(p);
 
     buf[0] = 0xcc;
+    //printf("read\n");
     inodes.read(p, buf, 0, 0);
     assert_eq(buf[0], 0xcc);
 
     mock.begin_op(ctx);
+    //printf("write\n");
     inodes.write(ctx, p, buf, 0, 1);
     assert_eq(mock.count_blocks(), 0);
     mock.end_op(ctx);
@@ -208,6 +224,7 @@ void test_small_file()
     assert_eq(q->num_bytes, 1);
     assert_eq(mock.count_blocks(), 1);
 
+    //printf("fill junk\n");
     mock.fill_junk();
     buf[0] = 0;
     inodes.read(p, buf, 0, 1);
@@ -217,6 +234,7 @@ void test_small_file()
 
     inodes.lock(p);
 
+    //printf("clear");
     mock.begin_op(ctx);
     inodes.clear(ctx, p);
     mock.end_op(ctx);
