@@ -231,6 +231,7 @@ static void inode_put(OpContext* ctx, Inode* inode) {
 
     if(!inode->rc.count && !inode->entry.num_links) {
 	acquire_spinlock(&lock);
+	inode_clear(ctx, inode);
 	if(head.next == &(inode->node) && head.next->prev == &(inode->node)) {
 	    init_list_node(&head);
 	} else {
@@ -371,7 +372,7 @@ static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     ASSERT(offset <= end);
 
     // TODO
-    printk("read inode %llu start, offset = %u, length = %u, file size = %u\n", inode->inode_no, offset, count, inode->entry.num_bytes);
+    //printk("read inode %llu start, offset = %u, length = %u, file size = %u\n", inode->inode_no, offset, count, inode->entry.num_bytes);
     //inode_lock(inode);
     usize block_no;
     Block* block;
@@ -391,7 +392,7 @@ static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     memcpy(dest + len - count, block->data + BLOCK_SIZE - rem, count);
     cache->release(block);
     //inode_unlock(inode);
-    printk("read inode %llu completed\n", inode->inode_no);
+    //printk("read inode %llu completed\n", inode->inode_no);
     return len;
 }
 
@@ -408,7 +409,7 @@ static usize inode_write(OpContext* ctx,
     ASSERT(offset <= end);
 
     // TODO
-    printk("write inode %llu start, offset = %u, length = %u, file size = %u\n", inode->inode_no, offset, count, inode->entry.num_bytes);
+    //printk("write inode %llu start, offset = %u, length = %u, file size = %u\n", inode->inode_no, offset, count, inode->entry.num_bytes);
     //inode_lock(inode);
     usize block_no;
     Block* block;
@@ -429,13 +430,13 @@ static usize inode_write(OpContext* ctx,
     memcpy(block->data + BLOCK_SIZE - rem, src + len - count, count);
     cache->sync(ctx, block);
     cache->release(block);
-    printk("end = %u, prev file size = %u\n", end, entry->num_bytes);
+    //printk("end = %u, prev file size = %u\n", end, entry->num_bytes);
     if(end > entry->num_bytes) {
 	entry->num_bytes = end;
 	inode_sync(ctx, inode, true);
     }
     //inode_unlock(inode);
-    printk("write inode %llu completed\n", inode->inode_no);
+    //printk("write inode %llu completed\n", inode->inode_no);
     return len;
 }
 
@@ -455,7 +456,11 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
     bool modified;
     char* file_name;
     bool file_found = false;
-    *index = 0;
+    usize _index;
+    if(index) {
+	_index = *index;
+	*index = 0;
+    }
     for(block_no_in_inode = 0; block_no_in_inode < INODE_NUM_DIRECT + ((entry->indirect) ? INODE_NUM_INDIRECT : 0); block_no_in_inode++) {
         block_no = check_block(NULL, inode, block_no_in_inode, false, false, &modified);
 	if(!block_no) continue;
@@ -469,14 +474,17 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
 		file_found = true;
 		break;
 	    }
-            (*index)++;
+            if(index) (*index)++;
 	}
 	cache->release(block);
 	if(file_found) break;
     }
     //inode_unlock(inode);
     if(file_found) return inode_no;
-    else return 0;
+    else {
+	if(index) *index = _index;
+        return 0;
+    }
 }
 
 // see `inode.h`.
