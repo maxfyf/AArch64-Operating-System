@@ -3,59 +3,26 @@
 #include <kernel/mem.h>
 #include <kernel/printk.h>
 
-/**
-    @brief the private reference to the super block.
-
-    @note we need these two variables because we allow the caller to
-            specify the block cache and super block to use.
-            Correspondingly, you should NEVER use global instance of
-            them.
-
-    @see init_inodes
- */
 static const SuperBlock* sblock;
 
-/**
-    @brief the reference to the underlying block cache.
- */
 static const BlockCache* cache;
 
-/**
-    @brief global lock for inode layer.
-
-    Use it to protect anything you need.
-
-    e.g. the list of allocated blocks, ref counts, etc.
- */
 static SpinLock lock;
 
-/**
-    @brief the list of all allocated in-memory inodes.
-
-    We use a linked list to manage all allocated inodes.
-
-    You can implement your own data structure if you want better performance.
-
-    @see Inode
- */
 static ListNode head;
 
-// return which block `inode_no` lives on.
 static INLINE usize to_block_no(usize inode_no) {
     return sblock->inode_start + (inode_no / (INODE_PER_BLOCK));
 }
 
-// return the pointer to on-disk inode.
 static INLINE InodeEntry* get_entry(Block* block, usize inode_no) {
     return ((InodeEntry*)block->data) + (inode_no % INODE_PER_BLOCK);
 }
 
-// return address array in indirect block.
 static INLINE u32* get_addrs(Block* block) {
     return ((IndirectBlock*)block->data)->addrs;
 }
 
-// initialize inode tree.
 void init_inodes(const SuperBlock* _sblock, const BlockCache* _cache) {
     init_spinlock(&lock);
     init_list_node(&head);
@@ -68,7 +35,6 @@ void init_inodes(const SuperBlock* _sblock, const BlockCache* _cache) {
         printk("(warn) init_inodes: no root inode.\n");
 }
 
-// initialize in-memory inode.
 static void init_inode(Inode* inode) {
     init_sleeplock(&inode->lock);
     init_rc(&inode->rc);
@@ -77,11 +43,9 @@ static void init_inode(Inode* inode) {
     inode->valid = false;
 }
 
-// see `inode.h`.
 static usize inode_alloc(OpContext* ctx, InodeType type) {
     ASSERT(type != INODE_INVALID);
 
-    // TODO
     Block* inode_block;
     InodeEntry* inode_entry;
     bool inode_found = false;
@@ -108,26 +72,17 @@ static usize inode_alloc(OpContext* ctx, InodeType type) {
     return inode_no;
 }
 
-// see `inode.h`.
 static void inode_lock(Inode* inode) {
-    //printk("rc of inode %llu is %d\n", inode->inode_no, inode->rc.count);
     ASSERT(inode->rc.count > 0);
-    // TODO
     wait_sem(&(inode->lock));
-    //printk("lock %llu\n", inode->inode_no);
 }
 
-// see `inode.h`.
 static void inode_unlock(Inode* inode) {
     ASSERT(inode->rc.count > 0);
-    // TODO
     post_sem(&(inode->lock));
-    //printk("unlock %llu\n", inode->inode_no);
 }
 
-// see `inode.h`.
 static void inode_sync(OpContext* ctx, Inode* inode, bool do_write) {
-    // TODO
     usize inode_no = inode->inode_no;
     usize inode_block_no = to_block_no(inode_no);
     Block* inode_block = cache->acquire(inode_block_no);
@@ -142,16 +97,11 @@ static void inode_sync(OpContext* ctx, Inode* inode, bool do_write) {
     cache->release(inode_block);
 }
 
-// see `inode.h`.
 static Inode* inode_get(usize inode_no) {
-    //printk("inode no = %llu\n", inode_no);
     ASSERT(inode_no > 0);
     ASSERT(inode_no < sblock->num_inodes);
-    // TODO
-    //printk("get inode %llu\n", inode_no);
     Inode* inode = NULL, *temp;
     acquire_spinlock(&lock);
-    //printk("start finding inode in list\n");
     _for_in_list(it, head.next) {
         temp = container_of(it, Inode, node);
         if(temp->inode_no == inode_no) {
@@ -159,30 +109,20 @@ static Inode* inode_get(usize inode_no) {
             break;
         }
     }
-    if(inode) {
-	//printk("inode found in list\n");
-    } else {
-	//printk("inode not found in list\n");
+    if(!inode) {
 	inode = (Inode*)kalloc(sizeof(Inode));
         init_inode(inode);
-	//printk("inode initialized\n");
         if(head.prev != &head && head.next != &head) _insert_into_list(head.next, &(inode->node));
 	head = inode->node;
 	inode->inode_no = inode_no;
-	//printk("inode params set\n");
 	inode_sync(NULL, inode, false);
-	//printk("inode sync ok\n");
     }
     increment_rc(&(inode->rc));
-    //printk("rc of inode %llu increased\n", inode->inode_no);
     release_spinlock(&lock);
     return inode;
 }
-// see `inode.h`.
+
 static void inode_clear(OpContext* ctx, Inode* inode) {
-    // TODO
-    //inode_lock(inode);
-    
     usize block_no;
     for(usize i = 0; i < INODE_NUM_DIRECT; i++) {
 	block_no = inode->entry.addrs[i];
@@ -211,23 +151,15 @@ static void inode_clear(OpContext* ctx, Inode* inode) {
     inode->entry.num_bytes = 0;
     inode->valid = false;
     inode_sync(ctx, inode, true);
-
-    //inode_unlock(inode);
 }
 
-// see `inode.h`.
 static Inode* inode_share(Inode* inode) {
-    // TODO
     increment_rc(&(inode->rc));
     return inode;
 }
 
-// see `inode.h`.
 static void inode_put(OpContext* ctx, Inode* inode) {
-    // TODO
-    //printk("put inode %llu\n", inode->inode_no);
     decrement_rc(&(inode->rc));
-    //printk("rc of inode %llu decreased\n", inode->inode_no);
 
     if(!inode->rc.count && !inode->entry.num_links) {
 	acquire_spinlock(&lock);
@@ -246,28 +178,6 @@ static void inode_put(OpContext* ctx, Inode* inode) {
     }
 }
 
-/**
-    @brief get which block is the offset of the inode in.
-
-    e.g. `inode_map(ctx, my_inode, 1234, &modified)` will return the block_no
-    of the block that contains the 1234th byte of the file
-    represented by `my_inode`.
-
-    If a block has not been allocated for that byte, `inode_map` will
-    allocate a new block and update `my_inode`, at which time, `modified`
-    will be set to true.
-
-    HOWEVER, if `ctx == NULL`, `inode_map` will NOT try to allocate any new block,
-    and when it finds that the block has not been allocated, it will return 0.
-    
-    @param[out] modified true if some new block is allocated and `inode`
-    has been changed.
-
-    @return usize the block number of that block, or 0 if `ctx == NULL` and
-    the required block has not been allocated.
-
-    @note the caller must hold the lock of `inode`.
- */
 static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, bool alloc, bool free, bool* modified) {
     ASSERT(block_no_in_inode < INODE_NUM_DIRECT + INODE_NUM_INDIRECT);
     u32* block_no;
@@ -333,35 +243,28 @@ static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, 
 	}
     }
 }
+
 static usize _inode_map(OpContext* ctx,
                        Inode* inode,
                        usize offset,
                        bool* modified) {
-    // TODO
     ASSERT(offset <= inode->entry.num_bytes);
     usize block_no_in_inode;
     block_no_in_inode = offset / BLOCK_SIZE;
-    //inode_lock(inode);
     usize block_no = check_block(ctx, inode, block_no_in_inode, false, false, modified);
-    //inode_unlock(inode);
     return block_no;
 }
+
 static usize inode_map(OpContext* ctx,
                        Inode* inode,
                        usize offset,
                        bool* modified) {
-    // TODO
-    //printk("offset = %u, file size = %u\n", offset, inode->entry.num_bytes);
-    //ASSERT(offset <= inode->entry.num_bytes);
     usize block_no_in_inode;
     block_no_in_inode = offset / BLOCK_SIZE;
-    //inode_lock(inode);
     usize block_no = check_block(ctx, inode, block_no_in_inode, true, false, modified);
-    //inode_unlock(inode);
     return block_no;
 }
 
-// see `inode.h`.
 static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     InodeEntry* entry = &inode->entry;
     if (count + offset > entry->num_bytes)
@@ -371,9 +274,6 @@ static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     ASSERT(end <= entry->num_bytes);
     ASSERT(offset <= end);
 
-    // TODO
-    //printk("read inode %llu start, offset = %u, length = %u, file size = %u\n", inode->inode_no, offset, count, inode->entry.num_bytes);
-    //inode_lock(inode);
     usize block_no;
     Block* block;
     usize len = count;
@@ -391,12 +291,9 @@ static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     block = cache->acquire(block_no);
     memcpy(dest + len - count, block->data + BLOCK_SIZE - rem, count);
     cache->release(block);
-    //inode_unlock(inode);
-    //printk("read inode %llu completed\n", inode->inode_no);
     return len;
 }
 
-// see `inode.h`.
 static usize inode_write(OpContext* ctx,
                          Inode* inode,
                          u8* src,
@@ -408,9 +305,6 @@ static usize inode_write(OpContext* ctx,
     ASSERT(end <= INODE_MAX_BYTES);
     ASSERT(offset <= end);
 
-    // TODO
-    //printk("write inode %llu start, offset = %u, length = %u, file size = %u\n", inode->inode_no, offset, count, inode->entry.num_bytes);
-    //inode_lock(inode);
     usize block_no;
     Block* block;
     usize len = count;
@@ -430,23 +324,17 @@ static usize inode_write(OpContext* ctx,
     memcpy(block->data + BLOCK_SIZE - rem, src + len - count, count);
     cache->sync(ctx, block);
     cache->release(block);
-    //printk("end = %u, prev file size = %u\n", end, entry->num_bytes);
     if(end > entry->num_bytes) {
 	entry->num_bytes = end;
 	inode_sync(ctx, inode, true);
     }
-    //inode_unlock(inode);
-    //printk("write inode %llu completed\n", inode->inode_no);
     return len;
 }
 
-// see `inode.h`.
 static usize inode_lookup(Inode* inode, const char* name, usize* index) {
     InodeEntry* entry = &inode->entry;
     ASSERT(entry->type == INODE_DIRECTORY);
 
-    // TODO
-    //inode_lock(inode);
     usize block_no_in_inode;
     usize block_no;
     Block* block;
@@ -479,7 +367,6 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
 	cache->release(block);
 	if(file_found) break;
     }
-    //inode_unlock(inode);
     if(file_found) return inode_no;
     else {
 	if(index) *index = _index;
@@ -487,7 +374,6 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
     }
 }
 
-// see `inode.h`.
 static usize inode_insert(OpContext* ctx,
                           Inode* inode,
                           const char* name,
@@ -495,11 +381,8 @@ static usize inode_insert(OpContext* ctx,
     InodeEntry* entry = &inode->entry;
     ASSERT(entry->type == INODE_DIRECTORY);
 
-    // TODO
-    //printk("insert inode %llu into inode %llu start\n", inode_no, inode->inode_no);
     usize index;
     ASSERT(!inode_lookup(inode, name, &index));
-    //inode_lock(inode);
     usize block_no_in_inode;
     usize block_no;
     Block* block;
@@ -508,7 +391,6 @@ static usize inode_insert(OpContext* ctx,
     bool modified;
     bool inserted = false;
     index = 0;
-    //printk("start searching for empty entry\n");
     for(block_no_in_inode = 0; block_no_in_inode < INODE_NUM_DIRECT + INODE_NUM_INDIRECT; block_no_in_inode++) {
         block_no = check_block(ctx, inode, block_no_in_inode, true, false, &modified);
         block = cache->acquire(block_no);
@@ -529,22 +411,16 @@ static usize inode_insert(OpContext* ctx,
 	} else cache->release(block);
     }
     ASSERT(inserted);
-    //printk("empty entry filled\n");
     entry->num_bytes += sizeof(DirEntry);
     inode_sync(ctx, inode, true);
-    //inode_unlock(inode);
-    //printk("insert inode %llu ok\n", inode_no);
     return index;
 }
 
-// see `inode.h`.
 static void inode_remove(OpContext* ctx, Inode* inode, usize index) {
-    // TODO
     InodeEntry* entry = &inode->entry;
     ASSERT(entry->type == INODE_DIRECTORY);
     ASSERT(index < entry->num_bytes / sizeof(DirEntry));
 
-    //inode_lock(inode);
     usize block_no_in_inode;
     usize block_no;
     Block* block;
@@ -584,7 +460,6 @@ static void inode_remove(OpContext* ctx, Inode* inode, usize index) {
     }
     entry->num_bytes -= sizeof(DirEntry);
     inode_sync(ctx, inode, true);
-    //inode_unlock(inode);
 }
 
 InodeTree inodes = {
