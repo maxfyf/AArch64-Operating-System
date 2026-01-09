@@ -56,12 +56,19 @@ void init_clock_handler()
 }
 
 static struct timer hello_timer[4];
+static struct timer sched_timer[4];
 
 static void hello(struct timer *t)
 {
     printk("CPU %lld: living\n", cpuid());
     t->data++;
     set_cpu_timer(&hello_timer[cpuid()]);
+}
+
+static void _sched(struct timer *t)
+{
+    set_cpu_timer(t);
+    yield();
 }
 
 void set_cpu_timer(struct timer *timer)
@@ -93,6 +100,9 @@ void set_cpu_on()
     hello_timer[cpuid()].elapse = 5000;
     hello_timer[cpuid()].handler = hello;
     set_cpu_timer(&hello_timer[cpuid()]);
+    sched_timer[cpuid()].elapse = 20;
+    sched_timer[cpuid()].handler = _sched;
+    set_cpu_timer(&sched_timer[cpuid()]);
 }
 
 void set_cpu_off()

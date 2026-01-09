@@ -9,18 +9,20 @@
 #include <fs/inode.h>
 
 enum procstate { UNUSED, RUNNABLE, RUNNING, SLEEPING, DEEPSLEEPING, ZOMBIE };
+typedef struct QNode QNode;
 
 typedef struct UserContext {
-    // TODO: customize your trap frame
+    u64 spsr, elr;
+    u64 x[18];
 } UserContext;
 
 typedef struct KernelContext {
-    // TODO: customize your context
+    u64 lr, x0, x1;
+    u64 x[11];
 } KernelContext;
 
-// embeded data for procs
 struct schinfo {
-    // TODO: customize your sched info
+    QNode* qnode;
 };
 
 typedef struct Proc {
@@ -41,6 +43,14 @@ typedef struct Proc {
     struct oftable oftable;
     Inode *cwd;
 } Proc;
+
+struct QNode {
+    ListNode linker;
+    Proc* proc;
+};
+
+void acquire_proc_lock();
+void release_proc_lock();
 
 void init_kproc();
 void init_proc(Proc *);

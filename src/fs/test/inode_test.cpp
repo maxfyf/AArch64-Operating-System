@@ -74,7 +74,7 @@ void test_touch()
     inodes.lock(p);
 
     for (usize i = 2; i < mock.num_inodes; i++) {
-        mock.begin_op(ctx);
+	mock.begin_op(ctx);
         usize ino = inodes.alloc(ctx, INODE_REGULAR);
         inodes.insert(ctx, p, std::to_string(i).data(), ino);
 

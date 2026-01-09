@@ -114,9 +114,9 @@ int virtio_blk_rw(Buf *b)
     REG(VIRTIO_REG_QUEUE_NOTIFY) = 0;
     arch_fence();
 
-    /* LAB 4 TODO 1 BEGIN */
-    
-    /* LAB 4 TODO 1 END */
+    release_spinlock(&disk.lk);
+    unalertable_wait_sem(&(b->sem)); 
+    acquire_spinlock(&disk.lk);
 
     disk.virtq.info[d0].done = 0;
     free_desc(&disk.virtq, d0);
@@ -138,9 +138,8 @@ static void virtio_blk_intr()
             PANIC();
         }
 
-        /* LAB 4 TODO 2 BEGIN */
-    
-        /* LAB 4 TODO 2 END */
+	Buf* b = container_of((u8(*)[BSIZE])disk.virtq.info[d0].buf, Buf, data);
+	post_sem(&(b->sem));
 
         disk.virtq.info[d0].buf = NULL;
         disk.virtq.last_used_idx++;

@@ -3,7 +3,7 @@
 #include <kernel/proc.h>
 
 void init_sched();
-void init_schinfo(struct schinfo *);
+void init_schinfo(struct schinfo *, Proc *proc);
 
 bool _activate_proc(Proc *, bool onalert);
 #define activate_proc(proc) _activate_proc(proc, false)

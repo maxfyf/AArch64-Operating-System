@@ -11,7 +11,5 @@ typedef struct {
     int flags;
     u8 data[BSIZE];
     u32 block_no;
-
-    /* @todo: It depends on you to add other necessary elements. */
     Semaphore sem;
 } Buf;
