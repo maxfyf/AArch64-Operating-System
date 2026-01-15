@@ -11,6 +11,10 @@
 #define ST_DATA ST_FILE
 #define ST_BSS ST_FILE
 
+#define USER_STACK_TOP 0x7ffffffff000ULL
+#define MAX_STACK_SIZE 0x8000000ULL
+#define STACK_GUARD_SIZE PAGE_SIZE
+
 struct section {
     u64 flags;
     u64 begin;

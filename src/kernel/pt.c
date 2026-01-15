@@ -6,11 +6,6 @@
 
 PTEntriesPtr get_pte(struct pgdir *pgdir, u64 va, bool alloc)
 {
-    // TODO:
-    // Return a pointer to the PTE (Page Table Entry) for virtual address 'va'
-    // If the entry not exists (NEEDN'T BE VALID), allocate it if alloc=true, or return NULL if false.
-    // THIS ROUTINUE GETS THE PTE, NOT THE PAGE DESCRIBED BY PTE.
-    
     PTEntriesPtr p0 = pgdir -> pt;
     if(p0 == NULL) {
 	if(!alloc) return NULL;
@@ -49,9 +44,50 @@ PTEntriesPtr get_pte(struct pgdir *pgdir, u64 va, bool alloc)
     return pg;
 }
 
+void copy_pt(struct pgdir *dst, struct pgdir *src)
+{
+    PTEntriesPtr dst0, src0 = src->pt;
+    dst0 = dst->pt = (PTEntriesPtr)kalloc_page();
+    memset(dst0, 0, PAGE_SIZE);
+    for(usize i = 0; i < 0x1ff; i++) {
+        PTEntriesPtr dst1, src1 = (PTEntriesPtr)(PTE_ADDRESS(*(src0 + i)));
+	if(src1) {
+	    dst1 = (PTEntriesPtr)kalloc_page();
+	    memset(dst1, 0, PAGE_SIZE);
+	    *(dst0 + i) = (u64)K2P((u64)dst1) | PTE_FLAGS(*(src0 + i));
+            for(usize j = 0; j < 0x1ff; j++) {
+		PTEntriesPtr dst2, src2 = (PTEntriesPtr)(PTE_ADDRESS(*(src1 + j)));
+		if(src2) {
+		    dst2 = (PTEntriesPtr)kalloc_page();
+		    memset(dst2, 0, PAGE_SIZE);
+		    *(dst1 + j) = (u64)K2P((u64)dst2) | PTE_FLAGS(*(src1 + j));
+		    for(usize k = 0; k < 0x1ff; k++) {
+			PTEntriesPtr dst3, src3 = (PTEntriesPtr)(PTE_ADDRESS(*(src2 + k)));
+			if(src3) {
+			    dst3 = (PTEntriesPtr)kalloc_page();
+			    memset(dst3, 0, PAGE_SIZE);
+			    *(dst2 + k) = (u64)K2P((u64)dst3) | PTE_FLAGS(*(src2 + k));
+			    for(usize l = 0; l < 0x1ff; l++) {
+				PTEntriesPtr dst4, src4 = (PTEntriesPtr)(PTE_ADDRESS(*(src3 + l)));
+				if(src4) {
+				    dst4 = (PTEntriesPtr)kalloc_page();
+				    memcpy(dst4, src4, PAGE_SIZE);
+				    *(dst3 + l) = (u64)K2P((u64)dst4) | PTE_FLAGS(*(src3 + l));
+				}
+			    }
+			}
+		    }
+		}
+	    }
+	}
+    }
+}
+
 void init_pgdir(struct pgdir *pgdir)
 {
     pgdir->pt = NULL;
+    init_spinlock(&(pgdir->lock));
+    pgdir->section_head.prev = pgdir->section_head.next = NULL;
 }
 
 void free_pgdir(struct pgdir *pgdir)
@@ -101,7 +137,13 @@ void attach_pgdir(struct pgdir *pgdir)
 void vmmap(struct pgdir *pd, u64 va, void *ka, u64 flags)
 {
     /* (Final) TODO BEGIN */
+    ASSERT(pd && ka);
+    ASSERT(!(va & (PAGE_SIZE - 1)));
 
+    PTEntriesPtr pte_p = get_pte(pd, va, true);
+    ASSERT(pte_p);
+    u64 pa = (u64)K2P((u64)ka);
+    *pte_p = pa | flags;
     /* (Final) TODO END */
 }
 
@@ -113,6 +155,39 @@ void vmmap(struct pgdir *pd, u64 va, void *ka, u64 flags)
 int copyout(struct pgdir *pd, void *va, void *p, usize len)
 {
     /* (Final) TODO BEGIN */
-
+    PTEntriesPtr pte_p;
+    void *va0, *pa0;
+    usize l;
+    while(len > 0) {
+	va0 = (void*)((u64)va / PAGE_SIZE * PAGE_SIZE);
+	pte_p = get_pte(pd, (u64)va0, true);
+	if(!pte_p || (*pte_p & PTE_USER_DATA) != PTE_USER_DATA) return -1;
+	pa0 = (void*)PTE_ADDRESS(*pte_p);
+        l = (u64)va0 + PAGE_SIZE - (u64)va;
+	if(l > len) l = len;
+	memcpy((void*)((u64)pa0 + (u64)va - (u64)va0), p, l);
+	len -= l;
+	src += l;
+	va = va0 + PAGE_SIZE;
+    }
+    return 0;
     /* (Final) TODO END */
+}
+int clearout(struct pgdir *pd, void *va, usize len) {
+    PTEntriesPtr pte_p;
+    void *va0, *pa0;
+    usize l;
+    while(len > 0) {
+        va0 = (void*)((u64)va / PAGE_SIZE * PAGE_SIZE);
+        pte_p = get_pte(pd, (u64)va0, true);
+        if(!pte_p || (*pte_p & PTE_USER_DATA) != PTE_USER_DATA) return -1;
+        pa0 = (void*)PTE_ADDRESS(*pte_p);
+        l = (u64)va0 + PAGE_SIZE - (u64)va;
+        if(l > len) l = len;
+        memset((void*)((u64)pa0 + (u64)va - (u64)va0), 0, l);
+        len -= l;
+        src += l;
+        va = va0 + PAGE_SIZE;
+    }
+    return 0;
 }

@@ -37,7 +37,10 @@ struct iovec {
 static struct file *fd2file(int fd)
 {
     /* (Final) TODO BEGIN */
-    
+    Proc *p = thisproc();
+    if(fd < 0 || fd >= NFILE || p->oftable.oft[fd] == NULL) return NULL;
+    File *f = p->oftable.oft[fd];
+    return f;
     /* (Final) TODO END */
 }
 
@@ -48,9 +51,15 @@ static struct file *fd2file(int fd)
 int fdalloc(struct file *f)
 {
     /* (Final) TODO BEGIN */
-    
-    /* (Final) TODO END */
+    Proc *p = thisproc();
+    for(usize fd = 0; fd < NFILE; fd++) {
+        if(p->oftable.oft[fd] == NULL) {
+	    p->oftable.oft[fd] = f;
+            return (int)fd;
+	}
+    }
     return -1;
+    /* (Final) TODO END */
 }
 
 define_syscall(ioctl, int fd, u64 request)
@@ -123,7 +132,10 @@ define_syscall(writev, int fd, struct iovec *iov, int iovcnt)
 define_syscall(close, int fd)
 {
     /* (Final) TODO BEGIN */
-    
+    File *f = fd2file(fd);
+    if(!f) return -1; 
+    file_close(f);
+    memset(f, 0, sizeof(File));
     /* (Final) TODO END */
     return 0;
 }
@@ -261,9 +273,53 @@ Inode *create(const char *path, short type, short major, short minor,
               OpContext *ctx)
 {
     /* (Final) TODO BEGIN */
+    Inode *parent, *child;
+    usize child_no;
+    char name[FILE_NAME_MAX_LENGTH];
+    if(!(parent = namex(path, true, name, ctx))) return NULL;
+    inodes.lock(parent);
+    child_no = inodes.lookup(parent, name, NULL);
+    if(child_no) {
+	inodes.unlock(parent);
+	inodes.put(ctx, parent);
+	child = inodes.get(child_no);
+	inodes.lock(child);
+	if(type == INODE_REGULAR && (child->entry.type == INODE_REGULAR || child->entry.type == INODE_DEVICE)) return child;
+	inodes.unlock(child);
+	inodes.put(ctx, child);
+	return NULL;
+    }
+    child_no = inodes.alloc(ctx, (InodeType)type);
+    child = inodes.get(child_no);
+    inodes.lock(child);
+    child->entry.major = major;
+    child->entry.minor = minor;
+    child->entry.num_links = 1;
+    inodes.sync(ctx, child, true);
     
+    usize index, index1, index2;
+    if(type == INODE_DIRECTORY) {
+	index1 = inodes.insert(ctx, child, ".", child_no);
+	index2 = inodes.insert(ctx, child, "..", parent->inode_no);
+    }
+    index = inodes.insert(ctx, parent, name, child_no) < 0;
+    if(index == (usize)(-1) || index1 == (usize)(-1) || index2 == (usize)(-1)) {
+	child->entry.num_links = 0;
+	inodes.sync(ctx, child, true);
+	inodes.unlock(child);
+	inodes.put(ctx, child);
+	inodes.unlock(parent);
+	inodes.put(ctx, parent);
+	return NULL;
+    }
+    if(type == INODE_DIRECTORY) {
+	parent->entry.num_links++;
+	inodes.sync(ctx, parent, true);
+    }
+    inodes.unlock(parent);
+    inodes.put(ctx, parent);
     /* (Final) TODO END */
-    return 0;
+    return child;
 }
 
 define_syscall(openat, int dirfd, const char *path, int omode)
@@ -374,7 +430,27 @@ define_syscall(chdir, const char *path)
      * Change the cwd (current working dictionary) of current process to 'path'.
      * You may need to do some validations.
      */
-    
+    Inode *ip, *current = thisproc()->cwd;
+    char name[FILE_NAME_MAX_LENGTH];
+    OpContext ctx;
+    bcache.begin_op(&ctx);
+    if(ip = namex(path, false, &name, &ctx)) {
+	inodes.lock(ip);
+	if(ip->entry.type != INODE_DIRECTORY) {
+            inodes.unlock(ip);
+	    inodes.put(&ctx, ip);
+	    bcache.end_op(&ctx);
+	    return -1;
+	}
+	inodes.unlock(ip);
+        inodes.put(&ctx, current);
+	bcache.end_op(&ctx);
+	current = ip;
+	return 0;
+    } else {
+	bcache.end_op(&ctx);
+	return -1;
+    }
     /* (Final) TODO END */
 }
 

@@ -2,6 +2,7 @@
 
 #include <common/defines.h>
 #include <common/sem.h>
+#include <common/spinlock.h>
 #include <fs/defines.h>
 #include <fs/fs.h>
 #include <fs/inode.h>
@@ -31,12 +32,14 @@ typedef struct file {
 
 struct ftable {
     // TODO: table of file objects in the system
-
+    SpinLock lock;
+    File ft[NFILE];
     // Note: you may need a lock to prevent concurrent access to the table!
 };
 
 struct oftable {
     // TODO: table of opened file descriptors in a process
+    File* oft[NFILE];
 };
 
 // initialize the global file table.

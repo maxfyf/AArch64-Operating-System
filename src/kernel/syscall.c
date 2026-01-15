@@ -1,5 +1,6 @@
 #include <kernel/syscall.h>
 #include <kernel/sched.h>
+#include <kernel/pt.h>
 #include <kernel/printk.h>
 #include <common/sem.h>
 #include <test/test.h>
@@ -37,7 +38,18 @@ void syscall_entry(UserContext *context)
  */
 bool user_readable(const void *start, usize size) {
     /* (Final) TODO BEGIN */
-
+    u64 p = (u64)start / PAGE_SIZE * PAGE_SIZE;
+    struct pgdir *pg = &(thisproc()->pgdir);
+    bool valid = true;
+    PTEntriesPtr pte_p;
+    for(; p < (u64)(start + size); p += PAGE_SIZE) {
+	pte_p = get_pte(pg, p, false);
+	if(!pte_p || (*pte_p & PTE_USER_DATA) != PTE_USER_DATA) {
+	    valid = false;
+	    break;
+	}
+    }
+    return valid;
     /* (Final) TODO END */
 }
 
@@ -48,7 +60,18 @@ bool user_readable(const void *start, usize size) {
  */
 bool user_writeable(const void *start, usize size) {
     /* (Final) TODO Begin */
-
+    u64 p = (u64)start / PAGE_SIZE * PAGE_SIZE;
+    struct pgdir *pg = &(thisproc()->pgdir);
+    bool valid = true;
+    PTEntriesPtr pte_p;
+    for(; p < (u64)(start + size); p += PAGE_SIZE) {
+        pte_p = get_pte(pg, p, false);
+        if(!pte_p || (*pte_p & PTE_USER_DATA) != PTE_USER_DATA || (*pte_p & PTE_RO) == PTE_RO) {
+            valid = false;
+            break;
+        }
+    }
+    return valid;
     /* (Final) TODO End */
 }
 

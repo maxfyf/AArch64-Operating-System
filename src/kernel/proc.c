@@ -1,13 +1,14 @@
-#include <kernel/proc.h>
-#include <kernel/mem.h>
-#include <kernel/sched.h>
 #include <aarch64/mmu.h>
 #include <common/list.h>
 #include <common/string.h>
+#include <kernel/proc.h>
+#include <kernel/mem.h>
+#include <kernel/sched.h>
 #include <kernel/cpu.h>
 #include <kernel/pt.h>
 #include <kernel/printk.h>
 #include <kernel/paging.h>
+#include <fs/inode.h>
 #define MAX_PID 32767
 
 Proc root_proc;
@@ -233,10 +234,6 @@ Proc* search_tree(Proc* root, int pid)
 
 int kill(int pid)
 {
-    // TODO:
-    // Set the killed flag of the proc to true and return 0.
-    // Return -1 if the pid is invalid (proc not found).
-
     acquire_spinlock(&plock);
 
     acquire_sched_lock();
@@ -271,6 +268,22 @@ int fork()
      * 5. Set the state of the new proc to RUNNABLE.
      * 6. Activate the new proc and return its pid.
      */
+    Proc *parent = thisproc();
+    Proc *child = create_proc();
+    child->state = RUNNABLE;
+    set_parent(child, parent);
 
+    init_pgdir(&(child->pgdir));
+    copy_pt(&(child->pgdir), &(parent->pgdir));
+    memset(&(child->pgdir.section_head), 0, sizeof(ListNode));
+    copy_sections(&(parent->pgdir.section_head), &(child->pgdir.section_head));
+
+    memcpy(child->ucontext, parent->ucontext, sizeof(UserContext));
+    child->ucontext->x[0] = 0;
+    memcpy(child->kcontext, parent->kcontext, sizeof(KernelContext));
+
+    for(usize i = 0; i < NFILE; i++) if(parent->oftable.oft[i]) file_dup(parent->oftable.oft[i]);
+    child->cwd = inodes.share(parent->cwd);
+    return parent->pid;
     /* (Final) TODO END */
 }

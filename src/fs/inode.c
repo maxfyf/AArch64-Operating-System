@@ -1,6 +1,7 @@
 #include <common/string.h>
 #include <fs/inode.h>
 #include <kernel/mem.h>
+#include <kernel/sched.h>
 #include <kernel/printk.h>
 
 static const SuperBlock* sblock;
@@ -73,12 +74,14 @@ static usize inode_alloc(OpContext* ctx, InodeType type) {
 }
 
 static void inode_lock(Inode* inode) {
-    ASSERT(inode->rc.count > 0);
+    ASSERT(inode && inode->rc.count > 0);
     wait_sem(&(inode->lock));
+    
+    if(ip->valid == false) inode_sync(NULL, inode, false);
 }
 
 static void inode_unlock(Inode* inode) {
-    ASSERT(inode->rc.count > 0);
+    ASSERT(inode && inode->rc.count > 0);
     post_sem(&(inode->lock));
 }
 
@@ -88,9 +91,10 @@ static void inode_sync(OpContext* ctx, Inode* inode, bool do_write) {
     Block* inode_block = cache->acquire(inode_block_no);
     InodeEntry* inode_entry = get_entry(inode_block, inode_no);
     if(do_write) {
+	ASSERT(inode->valid);
 	memcpy(inode_entry, &(inode->entry), sizeof(InodeEntry));
 	cache->sync(ctx, inode_block);
-    } else {
+    } else if(inode->valid == false) {
 	memcpy(&(inode->entry), inode_entry, sizeof(InodeEntry));
 	inode->valid = true;
     }
@@ -149,7 +153,6 @@ static void inode_clear(OpContext* ctx, Inode* inode) {
 	inode->entry.indirect = 0;
     }
     inode->entry.num_bytes = 0;
-    inode->valid = false;
     inode_sync(ctx, inode, true);
 }
 
@@ -161,7 +164,7 @@ static Inode* inode_share(Inode* inode) {
 static void inode_put(OpContext* ctx, Inode* inode) {
     decrement_rc(&(inode->rc));
 
-    if(!inode->rc.count && !inode->entry.num_links) {
+    if(!inode->rc.count && inode->valid && !inode->entry.num_links) {
 	acquire_spinlock(&lock);
 	inode_clear(ctx, inode);
 	if(head.next == &(inode->node) && head.next->prev == &(inode->node)) {
@@ -171,9 +174,10 @@ static void inode_put(OpContext* ctx, Inode* inode) {
 	    _detach_from_list(&(inode->node));
             head = *next;
 	}
-	release_spinlock(&lock);
 	inode->entry.type = INODE_INVALID;
 	inode_sync(ctx, inode, true);
+	inode->valid = false;
+	release_spinlock(&lock);
 	kfree(inode);
     }
 }
@@ -199,11 +203,13 @@ static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, 
 	return *block_no;
     } else {
 	Block* indirect_block;
-	if(!inode->entry.indirect && alloc) {
-	    ASSERT(ctx);
-	    inode->entry.indirect = cache->alloc(ctx);
-	    *modified = true;
-            inode_sync(ctx, inode, true);
+	if(!inode->entry.indirect) {
+	    if(alloc) {
+	        ASSERT(ctx);
+	        inode->entry.indirect = cache->alloc(ctx);
+	        *modified = true;
+                inode_sync(ctx, inode, true);
+	    }
 	}
         indirect_block = cache->acquire(inode->entry.indirect);
         u32* indirect_addrs = get_addrs(indirect_block);
@@ -235,7 +241,7 @@ static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, 
 	        inode->entry.indirect = 0;
 	        inode_sync(ctx, inode, true);
             }
-            return 0;	
+            return 0;
 	} else {
 	    usize _block_no = *block_no;
 	    cache->release(indirect_block);
@@ -382,7 +388,7 @@ static usize inode_insert(OpContext* ctx,
     ASSERT(entry->type == INODE_DIRECTORY);
 
     usize index;
-    ASSERT(!inode_lookup(inode, name, &index));
+    if(inode_lookup(inode, name, &index)) return (usize)(-1);
     usize block_no_in_inode;
     usize block_no;
     Block* block;
@@ -410,8 +416,8 @@ static usize inode_insert(OpContext* ctx,
 	    break;
 	} else cache->release(block);
     }
-    ASSERT(inserted);
-    entry->num_bytes += sizeof(DirEntry);
+    ASSERT(inserted); 
+    if(modified) entry->num_bytes += BLOCK_SIZE;
     inode_sync(ctx, inode, true);
     return index;
 }
@@ -458,7 +464,7 @@ static void inode_remove(OpContext* ctx, Inode* inode, usize index) {
 	}
 	cache->release(block);
     }
-    entry->num_bytes -= sizeof(DirEntry);
+    if(modified) entry->num_bytes -= BLOCK_SIZE;
     inode_sync(ctx, inode, true);
 }
 
@@ -539,9 +545,40 @@ static Inode* namex(const char* path,
                     char* name,
                     OpContext* ctx) {
     /* (Final) TODO BEGIN */
+    Inode *ip, *next;
     
+    if (*path == '/') ip = inodes.root;
+    else ip = inodes.share(thisproc()->cwd);
+    
+    while (path = skipelem(path, name)) {
+        inodes.lock(ip);
+        
+        if (ip->entry.type != INODE_DIRECTORY) {
+            inodes.unlock(ip);
+            inodes.put(&ctx, ip);
+            return NULL;
+        }
+        if (nameiparent && *path == '\0') {
+            inodes.unlock(ip);
+            return ip;
+        }
+	if (!(next = inodes.lookup(ip, name, NULL))) {
+            inodes.unlock(ip);
+            inodes.put(&ctx, ip);
+            return NULL;
+        }
+        
+        inodes.unlock(ip);
+        inodes.put(&ctx, ip);
+        ip = next;
+    }
+    
+    if (nameiparent) {
+        inodes.put(&ctx, ip);
+        return NULL;
+    }
     /* (Final) TODO END */
-    return 0;
+    return ip;
 }
 
 Inode* namei(const char* path, OpContext* ctx) {

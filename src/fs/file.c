@@ -11,24 +11,40 @@ static struct ftable ftable;
 
 void init_ftable() {
     // TODO: initialize your ftable.
+    init_spinlock(&(ftable.lock));
+    memset(ftable.ft, 0, NFILE * sizeof(File));
 }
 
 void init_oftable(struct oftable *oftable) {
     // TODO: initialize your oftable for a new process.
+    memset(thisproc()->oftable.oft, 0, NFILE * sizeof(File*));
 }
 
 /* Allocate a file structure. */
 struct file* file_alloc() {
     /* (Final) TODO BEGIN */
-    
+    File *f, *res = NULL;
+    acquire_spinlock(&(ftable.lock));
+    for(usize i = 0; i < NFILE; i++) {
+	f = ftable.ft + i;
+	if(!(f->ref)) {
+	    res = f;
+	    res->ref = 1;
+	    break;
+	}
+    }
+    release_spinlock(&(ftable.lock));
     /* (Final) TODO END */
-    return 0;
+    return res;
 }
 
 /* Increment ref count for file f. */
 struct file* file_dup(struct file* f) {
     /* (Final) TODO BEGIN */
-    
+    acquire_spinlock(&(ftable.lock));
+    ASSERT(f->ref);
+    f->ref++;
+    release_spinlock(&(ftable.lock));
     /* (Final) TODO END */
     return f;
 }
@@ -36,30 +52,76 @@ struct file* file_dup(struct file* f) {
 /* Close file f. (Decrement ref count, close when reaches 0.) */
 void file_close(struct file* f) {
     /* (Final) TODO BEGIN */
-    
+    acquire_spinlock(&(ftable.lock));
+    ASSERT(f->ref);
+    f->ref--;
+    if(f->ref) {
+	release_spinlock(&(ftable.lock));
+    } else {
+	File temp = *f;
+	f->type = FD_NONE;
+        release_spinlock(&(ftable.lock));
+	if(temp.type == FD_PIPE) {
+	    // TODO: pipe
+	} else {
+	    OpContext ctx;
+	    bcache.begin_op(&ctx);
+	    inodes.put(&ctx, temp.ip);
+	    bcache.end_op(&ctx);
+	}
+    }`
     /* (Final) TODO END */
 }
 
 /* Get metadata about file f. */
 int file_stat(struct file* f, struct stat* st) {
     /* (Final) TODO BEGIN */
-    
+    stati(f->ip, st);
     /* (Final) TODO END */
-    return -1;
+    return 0;
 }
 
 /* Read from file f. */
 isize file_read(struct file* f, char* addr, isize n) {
     /* (Final) TODO BEGIN */
-    
+    if(f->readable == 0) return -1;
+    isize res;
+    if(f->type == FD_PIPE) {
+	// TODO: pipe
+    } else {
+	inodes.lock(f->ip);
+	res = (isize)inodes.read(f->ip, addr, f->off, (usize)n);
+	f->off += (usize)res;
+	inodes.unlock(f->ip);
+    }
     /* (Final) TODO END */
-    return 0;
+    return res;
 }
 
 /* Write to file f. */
 isize file_write(struct file* f, char* addr, isize n) {
     /* (Final) TODO BEGIN */
-    
+    if(f->writable == 0) return -1;
+    usize l, res;
+    if(f->type == FD_PIPE) {
+	// TODO: pipe
+    } else {
+	isize max_op_len = (((OP_MAX_NUM_BLOCKS - 4) >> 1) * BLOCK_SIZE);
+	isize i = 0;
+	while(i < n) {
+	    isize actual_len = n - i;
+	    if(actual_len > max_op_len) actual_len = max_op_len;
+	    OpContext ctx;
+            bcache.begin_op(&ctx);
+	    inodes.lock(f->ip);
+            l = inodes.write(&ctx, f->ip, addr, f->off, (usize)actual_len);
+            f->off += l;
+	    inodes.unlock(f->ip);
+	    bcache.end_op(&ctx);
+	    i += (isize)l;
+        }
+	res = (i == n ? n : -1);
+    }
     /* (Final) TODO END */
-    return 0;
+    return res;
 }
