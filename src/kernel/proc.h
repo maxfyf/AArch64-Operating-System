@@ -55,6 +55,7 @@ void release_proc_lock();
 void init_kproc();
 void init_proc(Proc *);
 WARN_RESULT Proc *create_proc();
+void set_parent_to_this(Proc *proc);
 int start_proc(Proc *, void (*entry)(u64), u64 arg);
 NO_RETURN void exit(int code);
 WARN_RESULT int wait(int *exitcode);

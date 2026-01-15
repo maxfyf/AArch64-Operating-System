@@ -30,7 +30,7 @@ NO_RETURN void kernel_entry()
     init_filesystem();
 
     printk("Hello world! (Core %lld)\n", cpuid());
-    proc_test();
+    // proc_test();
     // vm_test();
     // user_proc_test();
     // io_test();
@@ -48,8 +48,12 @@ NO_RETURN void kernel_entry()
      * 
      * Map init.S to user space and trap_return to run icode.
      */
-
-
+    extern char icode[];
+    extern char eicode[];
+    
+    Proc *p = create_proc();
+    set_parent_to_this(p);
+    p->ucontext->elr = (u64)icode;
     /* (Final) TODO END */
 }
 

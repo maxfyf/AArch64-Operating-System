@@ -86,7 +86,7 @@ void init_proc(Proc *p)
 {
     acquire_spinlock(&plock);
     
-    memset(p, 0, sizeof(*p));
+    memset(p, 0, sizeof(Proc));
     p -> pid = acquire_pid();
     init_sem(&(p -> childexit), 0);
     init_list_node(&(p -> ptnode));
