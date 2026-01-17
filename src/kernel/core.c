@@ -63,6 +63,8 @@ NO_RETURN void kernel_entry()
     p->ucontext->spsr = 0;
 
     start_proc(p, trap_return, 0);
+
+    while(1) yield();
     /* (Final) TODO END */
 }
 

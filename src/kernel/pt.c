@@ -205,7 +205,6 @@ int clearout(struct pgdir *pd, void *va, usize len) {
         if(l > len) l = len;
         memset((void*)((u64)pa0 + (u64)va - (u64)va0), 0, l);
         len -= l;
-        src += l;
         va = va0 + PAGE_SIZE;
     }
     return 0;

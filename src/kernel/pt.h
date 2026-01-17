@@ -1,5 +1,7 @@
 #pragma once
 
+#include <common/spinlock.h>
+#include <common/list.h>
 #include <aarch64/mmu.h>
 
 struct pgdir {

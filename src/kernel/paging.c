@@ -15,15 +15,15 @@
 
 void init_sections(ListNode *section_head) {
     /* (Final) TODO BEGIN */
-    struct pgdir *pd = thisproc()->pgdir;
-    memcpy(pd->section_head, section_head, sizeof(ListNode));
+    struct pgdir *pd = &(thisproc()->pgdir);
+    memcpy(&(pd->section_head), section_head, sizeof(ListNode));
     /* (Final) TODO END */
 }
 
 void free_sections(struct pgdir *pd) {
     /* (Final) TODO BEGIN */
     while(pd->section_head.next && pd->section_head.prev) {
-        ListNode *node = section_head->next;
+        ListNode *node = pd->section_head.next;
         struct section *st = container_of(node, struct section, stnode);
         if(node->next == node && node->prev == node) memset(&(pd->section_head), 0, sizeof(ListNode));
         else {
@@ -47,7 +47,8 @@ u64 sbrk(i64 size) {
      * Return the previous heap_end.
      */
 
-    
+    (void)size;
+    return 0;
     /* (Final) TODO END */
 }
 
@@ -67,7 +68,7 @@ int pgfault_handler(u64 iss) {
      */
     u64 dfsc = iss & 0x3f;
     struct section *st = NULL;
-    _for_in_list(it, pd.section_head.next) {
+    _for_in_list(it, pd->section_head.next) {
 	struct section *temp = container_of(it, struct section, stnode);
 	if(addr >= temp->begin && addr < temp->end) {
 	    st = temp;
@@ -98,8 +99,21 @@ int pgfault_handler(u64 iss) {
                     void *pa = kalloc_page();
                     vmmap(pd, va, pa, st->flags);
                 }
-                if(st->length > 0) copyout(pd, st->begin, st->offset, st->length);
-                if(st->end - st->begin > st->length) clearout(pd, st->begin + st->length, st->end - st->begin - st->length);
+                if(st->length > 0) {
+		    usize rem = st->length, l;
+		    u8 *pg = (u8*)kalloc_page();
+		    while(rem > 0) {
+		        l = rem < PAGE_SIZE ? rem : PAGE_SIZE;
+		        l = inodes.read(st->fp->ip, pg, st->offset + st->length - rem, l);
+			if(copyout(pd, (void*)(st->begin + st->length - rem), pg, l) == -1) {
+			    kfree_page(pg);
+			    return -1;
+			}
+			rem -= l;
+		    }
+		    kfree_page(pg);
+                }
+                if(st->end - st->begin > st->length) clearout(pd, (void*)(st->begin + st->length), st->end - st->begin - st->length);
 	    }
 	    return 0;
         default:
@@ -113,14 +127,14 @@ int pgfault_handler(u64 iss) {
 void copy_sections(ListNode *from_head, ListNode *to_head)
 {
     /* (Final) TODO BEGIN */
-    struct section *from, to;
+    struct section *from, *to;
     _for_in_list(it, from_head->next) {
 	from = container_of(it, struct section, stnode);
-	to = kalloc(sizeof(struct section));
+	to = (struct section*)kalloc(sizeof(struct section));
 	memcpy(to, from, sizeof(struct section));
-	init_list_node(to->stnode);
-	if(to_head->prev && to_head->next) _insert_into_list(to_head->next, to->stnode);
-       	memcpy(to_head, to->stnode, sizeof(ListNode));
+	init_list_node(&(to->stnode));
+	if(to_head->prev && to_head->next) _insert_into_list(to_head->next, &(to->stnode));
+       	memcpy(to_head, &(to->stnode), sizeof(ListNode));
     }
     /* (Final) TODO END */
 }

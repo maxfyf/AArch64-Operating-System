@@ -75,14 +75,22 @@ define_syscall(mmap, void *addr, int length, int prot, int flags, int fd,
                int offset)
 {
     /* (Final) TODO BEGIN */
-    
+    (void)addr;
+    (void)length;
+    (void)prot;
+    (void)flags;
+    (void)fd;
+    (void)offset;
+    return 0;
     /* (Final) TODO END */
 }
 
 define_syscall(munmap, void *addr, size_t length)
 {
     /* (Final) TODO BEGIN */
-    
+    (void)addr;
+    (void)length;
+    return 0;
     /* (Final) TODO END */
 }
 
@@ -276,7 +284,7 @@ Inode *create(const char *path, short type, short major, short minor,
     Inode *parent, *child;
     usize child_no;
     char name[FILE_NAME_MAX_LENGTH];
-    if(!(parent = namex(path, true, name, ctx))) return NULL;
+    if(!(parent = nameiparent(path, name, ctx))) return NULL;
     inodes.lock(parent);
     child_no = inodes.lookup(parent, name, NULL);
     if(child_no) {
@@ -297,12 +305,12 @@ Inode *create(const char *path, short type, short major, short minor,
     child->entry.num_links = 1;
     inodes.sync(ctx, child, true);
     
-    usize index, index1, index2;
+    usize index = 0, index1 = 0, index2 = 0;
     if(type == INODE_DIRECTORY) {
 	index1 = inodes.insert(ctx, child, ".", child_no);
 	index2 = inodes.insert(ctx, child, "..", parent->inode_no);
     }
-    index = inodes.insert(ctx, parent, name, child_no) < 0;
+    index = inodes.insert(ctx, parent, name, child_no);
     if(index == (usize)(-1) || index1 == (usize)(-1) || index2 == (usize)(-1)) {
 	child->entry.num_links = 0;
 	inodes.sync(ctx, child, true);
@@ -399,6 +407,7 @@ define_syscall(mkdirat, int dirfd, const char *path, int mode)
 
 define_syscall(mknodat, int dirfd, const char *path, mode_t mode, dev_t dev)
 {
+    (void)mode;
     Inode *ip;
     if (!user_strlen(path, 256))
         return -1;
@@ -431,10 +440,9 @@ define_syscall(chdir, const char *path)
      * You may need to do some validations.
      */
     Inode *ip, *current = thisproc()->cwd;
-    char name[FILE_NAME_MAX_LENGTH];
     OpContext ctx;
     bcache.begin_op(&ctx);
-    if(ip = namex(path, false, &name, &ctx)) {
+    if((ip = namei(path, &ctx))) {
 	inodes.lock(ip);
 	if(ip->entry.type != INODE_DIRECTORY) {
             inodes.unlock(ip);

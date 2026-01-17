@@ -5,7 +5,6 @@
 #include <kernel/proc.h>
 #include <kernel/sched.h>
 #include <kernel/syscall.h>
-#include <kernel/sysfile.h>
 #include <kernel/pt.h>
 #include <kernel/mem.h>
 #include <kernel/paging.h>
@@ -14,6 +13,7 @@
 #include <fs/inode.h>
 
 extern int fdalloc(struct file *f);
+extern void swtch(KernelContext *new_ctx, KernelContext **old_ctx);
 
 int execve(const char *path, char *const argv[], char *const envp[])
 {
@@ -46,7 +46,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
 
     Proc *p = thisproc();
     struct pgdir old_pgdir = p->pgdir;
-    if(!pgdir.pt) {
+    if(!old_pgdir.pt) {
 	inodes.put(&ctx, inode);
 	bcache.end_op(&ctx);
 	return -1;
@@ -74,7 +74,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
 	if(phdr.p_type != PT_LOAD) continue;
         if(phdr.p_memsz < phdr.p_filesz) goto bad;
 	if(phdr.p_vaddr + phdr.p_memsz < phdr.p_vaddr) goto bad;
-	if(phdr.p_vaddr % PAGE_SIZE) goto bad1;
+	if(phdr.p_vaddr % PAGE_SIZE) goto bad;
         
 	struct section *st = (struct section*)kalloc(sizeof(struct section));
 	memset(st, 0, sizeof(struct section));
@@ -98,7 +98,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
     inodes.unlock(inode);
     inodes.put(&ctx, inode);
     bcache.end_op(&ctx);
-    inodes = 0;
+    inode = 0;
 
     p->pgdir = old_pgdir;
     u64 sp = USER_STACK_TOP;
@@ -110,7 +110,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
     u64 *envp_addrs = (u64*)kalloc((envc + 1) * sizeof(u64));
     u64 *argv_addrs = (u64*)kalloc((argc + 1) * sizeof(u64));
     envp_addrs[envc] = 0;
-    for(usize i = envc - 1; i >= 0; i--) {
+    for(isize i = envc - 1; i >= 0; i--) {
 	char *env = envp[i];
 	usize len = strlen(env) + 1;
 	sp -= len;
@@ -119,7 +119,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
 	envp_addrs[i] = sp;
     }
     argv_addrs[argc] = 0;
-    for(usize i = argc - 1; i >= 0; i--) {
+    for(isize i = argc - 1; i >= 0; i--) {
 	char *arg = argv[i];
 	usize len = strlen(arg) + 1;
 	sp -= len;
@@ -140,7 +140,6 @@ int execve(const char *path, char *const argv[], char *const envp[])
     if(copyout(&new_pgdir, (void*)sp, &argc, sizeof(int)) < 0) goto bad;
     
     UserContext ucontext;
-    KernelContext kcontext;
     sp -= sizeof(UserContext);
     sp = (sp >> 4) << 4;
     p->ucontext = (UserContext*)sp;
@@ -172,10 +171,10 @@ int execve(const char *path, char *const argv[], char *const envp[])
     return argc;
 
 bad:
-    if(p->pgdir == new_pgdir) p->pgdir = old_pgdir;
+    if(p->pgdir.pt == new_pgdir.pt) p->pgdir = old_pgdir;
     free_sections(&new_pgdir);
     free_pgdir(&new_pgdir);
-    if(inodes) {
+    if(inode) {
         inodes.unlock(inode);
         inodes.put(&ctx, inode);
         bcache.end_op(&ctx);
