@@ -5,9 +5,11 @@
 #include <test/test.h>
 #include <common/string.h>
 #include <common/buf.h>
+#include <driver/memlayout.h>
 #include <driver/virtio.h>
 
 volatile bool panic_flag;
+void trap_return(u64);
 
 NO_RETURN void idle_entry()
 {
@@ -53,7 +55,14 @@ NO_RETURN void kernel_entry()
     
     Proc *p = create_proc();
     set_parent_to_this(p);
-    p->ucontext->elr = (u64)icode;
+    for(u64 q = (u64)icode; q < (u64)eicode; q += PAGE_SIZE) *get_pte(&p->pgdir, EXTMEM + q - (u64)icode, true) = K2P(q) | PTE_USER_DATA;
+    ASSERT(p->pgdir.pt);
+
+    p->ucontext->x[0] = 0;
+    p->ucontext->elr = EXTMEM;
+    p->ucontext->spsr = 0;
+
+    start_proc(p, trap_return, 0);
     /* (Final) TODO END */
 }
 

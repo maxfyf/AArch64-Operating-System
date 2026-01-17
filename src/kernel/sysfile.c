@@ -458,6 +458,23 @@ define_syscall(pipe2, int pipefd[2], int flags)
 {
 
     /* (Final) TODO BEGIN */
+    Proc *p = thisproc();
+    File *rf, *wf;
+    int fd0, fd1;
+
+    pipe_alloc(&rf, &wf);
+    fd0 = -1;
+    if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0) {
+	if(fd0 >= 0) p->oftable.oft[fd0] = 0;
+	file_close(rf);
+	file_close(wf);
+	return -1;
+    }
+
+    pipefd[0] = fd0;
+    pipefd[1] = fd1;
+    (void)flags;
+    return 0;
     
     /* (Final) TODO END */
 }

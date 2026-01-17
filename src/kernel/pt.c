@@ -147,6 +147,25 @@ void vmmap(struct pgdir *pd, u64 va, void *ka, u64 flags)
     /* (Final) TODO END */
 }
 
+int copyin(struct pgdir *pd, void *va, void *p, usize len)
+{
+    PTEntriesPtr pte_p;
+    void *va0, *pa0;
+    usize l;
+    while(len > 0) {
+	va0 = (void*)((u64)va / PAGE_SIZE * PAGE_SIZE);
+	pte_p = get_pte(pd, (u64)va0, false);
+	if(!pte_p || (*pte_p & PTE_USER_DATA) != PTE_USER_DATA) return -1;
+	pa0 = (void*)PTE_ADDRESS(*pte_p);
+	l = (u64)va0 + PAGE_SIZE - (u64)va;
+	if(l > len) l = len;
+	memcpy(p, (void*)((u64)pa0 + (u64)va - (u64)va0), l);
+	len -= l;
+	p += l;
+	va = va0 + PAGE_SIZE;
+    }
+    return 0;
+}
 /*
  * Copy len bytes from p to user address va in page table pgdir.
  * Allocate physical pages if required.
@@ -167,7 +186,7 @@ int copyout(struct pgdir *pd, void *va, void *p, usize len)
 	if(l > len) l = len;
 	memcpy((void*)((u64)pa0 + (u64)va - (u64)va0), p, l);
 	len -= l;
-	src += l;
+	p += l;
 	va = va0 + PAGE_SIZE;
     }
     return 0;

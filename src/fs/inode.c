@@ -3,6 +3,7 @@
 #include <kernel/mem.h>
 #include <kernel/sched.h>
 #include <kernel/printk.h>
+#include <kernel/console.h>
 
 static const SuperBlock* sblock;
 
@@ -47,8 +48,8 @@ static void init_inode(Inode* inode) {
 static usize inode_alloc(OpContext* ctx, InodeType type) {
     ASSERT(type != INODE_INVALID);
 
-    Block* inode_block;
-    InodeEntry* inode_entry;
+    Block* inode_block = NULL;
+    InodeEntry* inode_entry = NULL;
     bool inode_found = false;
     usize inode_no;
     for(usize i = 0; i < sblock->num_inodes; i++) {
@@ -76,8 +77,6 @@ static usize inode_alloc(OpContext* ctx, InodeType type) {
 static void inode_lock(Inode* inode) {
     ASSERT(inode && inode->rc.count > 0);
     wait_sem(&(inode->lock));
-    
-    if(ip->valid == false) inode_sync(NULL, inode, false);
 }
 
 static void inode_unlock(Inode* inode) {
@@ -273,6 +272,7 @@ static usize inode_map(OpContext* ctx,
 
 static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     InodeEntry* entry = &inode->entry;
+    if(entry->type == INODE_DEVICE) return console_read(inode, (char*)dest, (isize)count);
     if (count + offset > entry->num_bytes)
         count = entry->num_bytes - offset;
     usize end = offset + count;
@@ -306,6 +306,7 @@ static usize inode_write(OpContext* ctx,
                          usize offset,
                          usize count) {
     InodeEntry* entry = &inode->entry;
+    if(entry->type == INODE_DEVICE) return console_write(inode, (char*)src, (isize)count);
     usize end = offset + count;
     ASSERT(offset <= entry->num_bytes);
     ASSERT(end <= INODE_MAX_BYTES);
@@ -546,35 +547,37 @@ static Inode* namex(const char* path,
                     OpContext* ctx) {
     /* (Final) TODO BEGIN */
     Inode *ip, *next;
+    usize next_no;
     
     if (*path == '/') ip = inodes.root;
     else ip = inodes.share(thisproc()->cwd);
     
-    while (path = skipelem(path, name)) {
+    while ((path = skipelem(path, name))) {
         inodes.lock(ip);
         
         if (ip->entry.type != INODE_DIRECTORY) {
             inodes.unlock(ip);
-            inodes.put(&ctx, ip);
+            inodes.put(ctx, ip);
             return NULL;
         }
         if (nameiparent && *path == '\0') {
             inodes.unlock(ip);
             return ip;
         }
-	if (!(next = inodes.lookup(ip, name, NULL))) {
+	if (!(next_no = inodes.lookup(ip, name, NULL))) {
             inodes.unlock(ip);
-            inodes.put(&ctx, ip);
+            inodes.put(ctx, ip);
             return NULL;
         }
         
         inodes.unlock(ip);
-        inodes.put(&ctx, ip);
+        inodes.put(ctx, ip);
+	next = inodes.get(next_no);
         ip = next;
     }
     
     if (nameiparent) {
-        inodes.put(&ctx, ip);
+        inodes.put(ctx, ip);
         return NULL;
     }
     /* (Final) TODO END */

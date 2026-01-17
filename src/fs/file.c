@@ -2,9 +2,12 @@
 #include <common/defines.h>
 #include <common/spinlock.h>
 #include <common/sem.h>
-#include <fs/inode.h>
 #include <common/list.h>
+#include <common/string.h>
+#include <fs/inode.h>
+#include <fs/pipe.h>
 #include <kernel/mem.h>
+#include <kernel/sched.h>
 
 // the global file table.
 static struct ftable ftable;
@@ -17,7 +20,7 @@ void init_ftable() {
 
 void init_oftable(struct oftable *oftable) {
     // TODO: initialize your oftable for a new process.
-    memset(thisproc()->oftable.oft, 0, NFILE * sizeof(File*));
+    memset(oftable->oft, 0, NFILE * sizeof(File*));
 }
 
 /* Allocate a file structure. */
@@ -62,14 +65,14 @@ void file_close(struct file* f) {
 	f->type = FD_NONE;
         release_spinlock(&(ftable.lock));
 	if(temp.type == FD_PIPE) {
-	    // TODO: pipe
+	    pipe_close(f->pipe, (int)(f->writable));
 	} else {
 	    OpContext ctx;
 	    bcache.begin_op(&ctx);
 	    inodes.put(&ctx, temp.ip);
 	    bcache.end_op(&ctx);
 	}
-    }`
+    }
     /* (Final) TODO END */
 }
 
@@ -85,12 +88,12 @@ int file_stat(struct file* f, struct stat* st) {
 isize file_read(struct file* f, char* addr, isize n) {
     /* (Final) TODO BEGIN */
     if(f->readable == 0) return -1;
-    isize res;
+    isize res = 0;
     if(f->type == FD_PIPE) {
-	// TODO: pipe
+	res = pipe_read(f->pipe, (u64)addr, n);
     } else {
 	inodes.lock(f->ip);
-	res = (isize)inodes.read(f->ip, addr, f->off, (usize)n);
+	res = (isize)inodes.read(f->ip, (u8*)addr, f->off, (usize)n);
 	f->off += (usize)res;
 	inodes.unlock(f->ip);
     }
@@ -102,9 +105,10 @@ isize file_read(struct file* f, char* addr, isize n) {
 isize file_write(struct file* f, char* addr, isize n) {
     /* (Final) TODO BEGIN */
     if(f->writable == 0) return -1;
-    usize l, res;
+    usize l;
+    isize res = 0;
     if(f->type == FD_PIPE) {
-	// TODO: pipe
+	res = pipe_write(f->pipe, (u64)addr, n);
     } else {
 	isize max_op_len = (((OP_MAX_NUM_BLOCKS - 4) >> 1) * BLOCK_SIZE);
 	isize i = 0;
@@ -114,7 +118,7 @@ isize file_write(struct file* f, char* addr, isize n) {
 	    OpContext ctx;
             bcache.begin_op(&ctx);
 	    inodes.lock(f->ip);
-            l = inodes.write(&ctx, f->ip, addr, f->off, (usize)actual_len);
+            l = inodes.write(&ctx, f->ip, (u8*)addr, f->off, (usize)actual_len);
             f->off += l;
 	    inodes.unlock(f->ip);
 	    bcache.end_op(&ctx);

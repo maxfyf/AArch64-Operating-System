@@ -14,4 +14,6 @@ void copy_pt(struct pgdir *dst, struct pgdir *src);
 void free_pgdir(struct pgdir *pgdir);
 void attach_pgdir(struct pgdir *pgdir);
 void vmmap(struct pgdir *pd, u64 va, void *ka, u64 flags);
+int copyin(struct pgdir *pd, void *va, void *p, usize len);
 int copyout(struct pgdir *pd, void *va, void *p, usize len);
+int clearout(struct pgdir *pd, void *va, usize len);
