@@ -6,6 +6,12 @@
 #include <string.h>
 #include <unistd.h>
 
+#define BLOCK_SIZE 512
+#define INODE_NUM_DIRECT 12
+#define INODE_NUM_INDIRECT (BLOCK_SIZE / 4)
+#define INODE_MAX_BLOCKS (INODE_NUM_DIRECT + INODE_NUM_INDIRECT)
+
+
 char buf[8192];
 char name[3];
 

@@ -7,6 +7,7 @@
 #include <common/buf.h>
 #include <driver/memlayout.h>
 #include <driver/virtio.h>
+#include <fs/block_device.h>
 
 volatile bool panic_flag;
 void trap_return(u64);
@@ -40,10 +41,10 @@ NO_RETURN void kernel_entry()
     Buf b;
     memset(&b, 0, sizeof(Buf));
     virtio_blk_rw(&b);
-    int lba_sector = *(int*)&b.data[0x1CE + 0x8];
-    int sector_num = *(int*)&b.data[0x1CE + 0xC];
-    (void)lba_sector;
-    (void)sector_num;
+    ASSERT(b.flags == B_VALID);
+    lba_sector = *(int*)&b.data[0x1CE + 0x8];
+    sector_num = *(int*)&b.data[0x1CE + 0xC];
+    printk("parse lba_sector = %x, sector_num = %x\n", lba_sector, sector_num);
 
     /**
      * (Final) TODO BEGIN 

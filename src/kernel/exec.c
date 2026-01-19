@@ -164,7 +164,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
     free_sections(&old_pgdir);
     free_pgdir(&old_pgdir);
 
-    memset(p->oftable.oft, 0, NFILE * sizeof(File*));
+    p->oftable.oft = NULL;
     p->cwd = cwd;
 
     swtch(p->kcontext, &prev_kcontext);

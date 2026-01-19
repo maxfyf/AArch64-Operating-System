@@ -1,6 +1,7 @@
 #include <driver/virtio.h>
 #include <fs/block_device.h>
 #include <common/string.h>
+#include <kernel/printk.h>
 
 /**
     @brief a simple implementation of reading a block from SD card.
@@ -28,6 +29,7 @@ static void sd_write(usize block_no, u8 *buffer) {
     b.flags = B_DIRTY | B_VALID;
     memcpy(b.data, buffer, BLOCK_SIZE);
     virtio_blk_rw(&b);
+
 }
 
 /**

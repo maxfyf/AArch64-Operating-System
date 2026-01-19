@@ -20,7 +20,8 @@ void init_ftable() {
 
 void init_oftable(struct oftable *oftable) {
     // TODO: initialize your oftable for a new process.
-    memset(oftable->oft, 0, NFILE * sizeof(File*));
+    oftable->oft = (File**)kalloc_page();
+    memset(oftable->oft, 0, PAGE_SIZE);
 }
 
 /* Allocate a file structure. */

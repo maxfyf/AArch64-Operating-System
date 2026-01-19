@@ -1,6 +1,7 @@
 #include <common/bitmap.h>
 #include <common/string.h>
 #include <fs/cache.h>
+#include <fs/fs.h>
 #include <kernel/mem.h>
 #include <kernel/printk.h>
 #include <kernel/proc.h>
@@ -73,22 +74,22 @@ static usize data_block_bitmap_num;
 
 // read the content from disk.
 static INLINE void device_read(Block *block) {
-    device->read(block->block_no, block->data);
+    device->read(block->block_no + lba_sector, block->data);
 }
 
 // write the content back to disk.
 static INLINE void device_write(Block *block) {
-    device->write(block->block_no, block->data);
+    device->write(block->block_no + lba_sector, block->data);
 }
 
 // read log header from disk.
 static INLINE void read_header() {
-    device->read(sblock->log_start, (u8 *)&header);
+    device->read(sblock->log_start + lba_sector, (u8 *)&header);
 }
 
 // write log header back to disk.
 static INLINE void write_header() {
-    device->write(sblock->log_start, (u8 *)&header);
+    device->write(sblock->log_start + lba_sector, (u8 *)&header);
 }
 
 // initialize a block struct.

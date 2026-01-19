@@ -31,16 +31,26 @@ struct iovec {
     usize iov_len; /* Number of bytes to transfer. */
 };
 
+struct file **fd2file_p(int fd)
+{
+    Proc *p = thisproc();
+    File** oftp = p->oftable.oft;
+    while(true) {
+        if(!oftp) return NULL;
+        if((long unsigned int)fd < OFT) return oftp + fd;
+        oftp = (File**)*(oftp + OFT);
+        fd -= OFT;
+    }
+}
 /** 
  * Get the file object by fd. Return null if the fd is invalid.
  */
 static struct file *fd2file(int fd)
 {
     /* (Final) TODO BEGIN */
-    Proc *p = thisproc();
-    if(fd < 0 || fd >= NFILE || p->oftable.oft[fd] == NULL) return NULL;
-    File *f = p->oftable.oft[fd];
-    return f;
+    File **p = fd2file_p(fd);
+    if(p) return *p;
+    else return NULL;
     /* (Final) TODO END */
 }
 
@@ -51,10 +61,9 @@ static struct file *fd2file(int fd)
 int fdalloc(struct file *f)
 {
     /* (Final) TODO BEGIN */
-    Proc *p = thisproc();
     for(usize fd = 0; fd < NFILE; fd++) {
-        if(p->oftable.oft[fd] == NULL) {
-	    p->oftable.oft[fd] = f;
+        if(!fd2file(fd)) {
+	    *fd2file_p(fd) = f;
             return (int)fd;
 	}
     }
@@ -466,14 +475,13 @@ define_syscall(pipe2, int pipefd[2], int flags)
 {
 
     /* (Final) TODO BEGIN */
-    Proc *p = thisproc();
     File *rf, *wf;
     int fd0, fd1;
 
     pipe_alloc(&rf, &wf);
     fd0 = -1;
     if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0) {
-	if(fd0 >= 0) p->oftable.oft[fd0] = 0;
+	if(fd0 >= 0) *fd2file_p(fd0) = 0;
 	file_close(rf);
 	file_close(wf);
 	return -1;

@@ -19,7 +19,7 @@ int main(int argc, char *argv[])
 	return 1;
     }
     char ch;
-    while ((ch = fgetc(file)) != EOF) putchar(ch);
+    while ((ch = fgetc(f)) != EOF) putchar(ch);
     fclose(f);
     /* (Final) TODO END */
     return 0;

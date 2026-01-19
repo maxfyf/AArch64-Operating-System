@@ -10,7 +10,8 @@
 #include <common/list.h>
 
 // maximum number of open files in the whole system.
-#define NFILE 65536  
+#define NFILE 65536
+#define OFT PAGE_SIZE / sizeof(File*) - 1
 
 typedef struct file {
     // type of the file.
@@ -39,7 +40,7 @@ struct ftable {
 
 struct oftable {
     // TODO: table of opened file descriptors in a process
-    File* oft[NFILE];
+    File** oft;
 };
 
 // initialize the global file table.

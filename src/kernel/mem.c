@@ -30,6 +30,10 @@ int node_cnt;
 Node* new_node_ptr;
 void* start;
 
+u64 left_page_cnt() {
+    return PAGE_COUNT - (u64)kalloc_page_cnt.count;
+}
+
 void kinit() {
     init_rc(&kalloc_page_cnt);
     page_num = (int)(P2N(PHYSTOP) - (P2N((u64)end) - 1));

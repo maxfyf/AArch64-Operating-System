@@ -9,6 +9,7 @@
 #include <kernel/printk.h>
 #include <kernel/paging.h>
 #include <fs/inode.h>
+#include <fs/file.h>
 #define MAX_PID 32767
 
 Proc root_proc;
@@ -282,7 +283,25 @@ int fork()
     child->ucontext->x[0] = 0;
     memcpy(child->kcontext, parent->kcontext, sizeof(KernelContext));
 
-    for(usize i = 0; i < NFILE; i++) if(parent->oftable.oft[i]) file_dup(parent->oftable.oft[i]);
+    File **oftp0 = parent->oftable.oft, **oftp;
+    bool first = true;
+    while(oftp0) {
+	if(first) {
+	    oftp = child->oftable.oft = (File**)kalloc_page();
+	    first = false;
+	} else {
+	    *(oftp + OFT) = (File*)kalloc_page();
+	    oftp = (File**)*(oftp + OFT);
+	}
+	memset(oftp, 0, PAGE_SIZE);
+	for(usize i = 0; i < OFT; i++) {
+	    if(*(oftp0 + i)) {
+		*(oftp + i) = *(oftp0 + i);
+		file_dup(*(oftp0 + i));
+	    }
+	}
+	oftp0 = (File**)*(oftp0 + OFT);
+    }
     child->cwd = inodes.share(parent->cwd);
     return parent->pid;
     /* (Final) TODO END */

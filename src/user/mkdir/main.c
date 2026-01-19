@@ -13,9 +13,7 @@ int main(int argc, char *argv[])
 	exit(1);
     }
     char *path = argv[0];
-    mode_t umask = umask(0);
-    mode_t mode = 0777 & ~umask;
-    if(mkdir(path, mode)) {
+    if(mkdir(path, 0755)) {
 	printf("mkdir: %s failed to create", path);
 	exit(1);
     }
