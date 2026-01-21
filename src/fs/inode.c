@@ -25,9 +25,6 @@ static INLINE u32* get_addrs(Block* block) {
     return ((IndirectBlock*)block->data)->addrs;
 }
 
-static Inode* inode_get(usize inode_no);
-static void inode_put(OpContext* ctx, Inode* inode);
-
 void init_inodes(const SuperBlock* _sblock, const BlockCache* _cache) {
     init_spinlock(&lock);
     init_list_node(&head);
@@ -78,14 +75,12 @@ static usize inode_alloc(OpContext* ctx, InodeType type) {
 }
 
 static void inode_lock(Inode* inode) {
-    ASSERT(inode);
-    if(!(inode->rc.count)) inode = inode_get(inode->inode_no);
+    ASSERT(inode && inode->rc.count > 0);
     wait_sem(&(inode->lock));
 }
 
 static void inode_unlock(Inode* inode) {
-    ASSERT(inode);
-    ASSERT(inode->rc.count > 0);
+    ASSERT(inode && inode->rc.count > 0);
     post_sem(&(inode->lock));
 }
 
@@ -285,29 +280,23 @@ static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     ASSERT(end <= entry->num_bytes);
     ASSERT(offset <= end);
 
-    printk("read start\n");
     usize block_no;
     Block* block;
     usize len = count;
     usize rem = BLOCK_SIZE - (offset % BLOCK_SIZE);
     bool modified;
-    printk("entering loop\n");
     while(rem < count) {
         block_no = _inode_map(NULL, inode, end - count, &modified);
-	printk("read block no %llu\n", block_no);
 	block = cache->acquire(block_no);
 	memcpy(dest + len - count, block->data + BLOCK_SIZE - rem, rem);
 	cache->release(block);
 	count -= rem;
 	rem = BLOCK_SIZE;
     }
-    printk("exiting loop\n");
     block_no = _inode_map(NULL, inode, end - count, &modified);
-    printk("read final block no %llu\n", block_no);
     block = cache->acquire(block_no);
     memcpy(dest + len - count, block->data + BLOCK_SIZE - rem, count);
     cache->release(block);
-    printk("read end\n");
     return len;
 }
 
@@ -353,7 +342,6 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
     InodeEntry* entry = &inode->entry;
     ASSERT(entry->type == INODE_DIRECTORY);
 
-    printk("inode lookup start\n");
     usize block_no_in_inode;
     usize block_no;
     Block* block;
@@ -371,16 +359,12 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
     for(block_no_in_inode = 0; block_no_in_inode < INODE_NUM_DIRECT + ((entry->indirect) ? INODE_NUM_INDIRECT : 0); block_no_in_inode++) {
         block_no = check_block(NULL, inode, block_no_in_inode, false, false, &modified);
 	if(!block_no) continue;
-	printk("block_no_in_inode = %lld, block_no = %lld\n", block_no_in_inode, block_no);
         block = cache->acquire(block_no);
-	printk("cache acquired\n");
         for(offset_in_block = 0; offset_in_block < BLOCK_SIZE / sizeof(DirEntry); offset_in_block++) {
 	    dir_ent = (DirEntry*)(block->data) + offset_in_block;
 	    inode_no = dir_ent->inode_no;
-	    printk("inode_no = %lld\n", inode_no);
 	    if(!inode_no) continue;
 	    file_name = dir_ent->name;
-	    printk("file_name = \"%s\"\n", file_name);
 	    if(strlen(file_name) == strlen(name) && !strncmp(file_name, name, strlen(name))) {
 		file_found = true;
 		break;
@@ -565,35 +549,27 @@ static Inode* namex(const char* path,
     Inode *ip, *next;
     usize next_no;
     
-    printk("namex(\"%s\", %d)\n", path, nameiparent);
     if (*path == '/') ip = inodes.root;
     else ip = inodes.share(thisproc()->cwd);
     
-    printk("start from inode no %lld\n", ip->inode_no);
-
     while ((path = skipelem(path, name))) {
         inodes.lock(ip);
         
-	printk("remaining path: \"%s\"\nname: \"%s\"\n\n", path, name);
         if (ip->entry.type != INODE_DIRECTORY) {
-	    printk("parent not a directory\n");
             inodes.unlock(ip);
             inodes.put(ctx, ip);
             return NULL;
         }
         if (nameiparent && *path == '\0') {
-	    printk("nameiparent end\n");
             inodes.unlock(ip);
             return ip;
         }
 	if (!(next_no = inodes.lookup(ip, name, NULL))) {
-	    printk("file not found\n");
             inodes.unlock(ip);
             inodes.put(ctx, ip);
             return NULL;
         }
         
-	printk("file found, inode no = %lld\n", next_no);
         inodes.unlock(ip);
         inodes.put(ctx, ip);
 	next = inodes.get(next_no);
