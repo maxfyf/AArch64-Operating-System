@@ -13,6 +13,7 @@ int main()
 {
     int pid, wpid;
 
+      printf("init start\n");
     if (open("console", O_RDWR) < 0) {
         mknod("console", 1, 1);
         open("console", O_RDWR);

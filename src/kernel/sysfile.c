@@ -31,12 +31,24 @@ struct iovec {
     usize iov_len; /* Number of bytes to transfer. */
 };
 
-struct file **fd2file_p(int fd)
+struct file **fd2file_p(int fd, bool alloc)
 {
     Proc *p = thisproc();
-    File** oftp = p->oftable.oft;
+    File **oftp = p->oftable.oft;
+    File **prev = NULL;
+    bool start = true;
     while(true) {
-        if(!oftp) return NULL;
+        if(!oftp) {
+	    if(!alloc) return NULL;
+	    else {
+		if(start) oftp = prev = p->oftable.oft = (File**)kalloc_page();
+		else {
+		    *(prev + OFT) = (File*)kalloc_page();
+		    oftp = prev = (File**)*(prev + OFT);
+		}
+		start = false;
+	    }
+	}
         if((long unsigned int)fd < OFT) return oftp + fd;
         oftp = (File**)*(oftp + OFT);
         fd -= OFT;
@@ -48,7 +60,7 @@ struct file **fd2file_p(int fd)
 static struct file *fd2file(int fd)
 {
     /* (Final) TODO BEGIN */
-    File **p = fd2file_p(fd);
+    File **p = fd2file_p(fd, false);
     if(p) return *p;
     else return NULL;
     /* (Final) TODO END */
@@ -63,7 +75,7 @@ int fdalloc(struct file *f)
     /* (Final) TODO BEGIN */
     for(usize fd = 0; fd < NFILE; fd++) {
         if(!fd2file(fd)) {
-	    *fd2file_p(fd) = f;
+	    *fd2file_p(fd, true) = f;
             return (int)fd;
 	}
     }
@@ -481,7 +493,7 @@ define_syscall(pipe2, int pipefd[2], int flags)
     pipe_alloc(&rf, &wf);
     fd0 = -1;
     if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0) {
-	if(fd0 >= 0) *fd2file_p(fd0) = 0;
+	if(fd0 >= 0) *fd2file_p(fd0, true) = 0;
 	file_close(rf);
 	file_close(wf);
 	return -1;

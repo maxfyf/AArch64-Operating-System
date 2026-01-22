@@ -18,7 +18,7 @@ char* pid_bitmap;
 SpinLock pidlock;
 
 void kernel_entry();
-void proc_entry();
+u64 proc_entry(void (*entry)(u64), u64 arg);
 static SpinLock plock;
 
 void acquire_proc_lock()

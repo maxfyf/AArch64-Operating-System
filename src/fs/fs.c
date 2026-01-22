@@ -19,23 +19,23 @@ void init_filesystem() {
     block_device.read(0, buffer);
     lba_sector = *(int*)&buffer[0x1CE + 0x8];
     sector_num = *(int*)&buffer[0x1CE + 0xC];
-    printk("read block no 0\n");
+    /*printk("read block no 0\n");
     for(usize i = 0; i < BLOCK_SIZE; i += 16) {
         printk("0x%llx:    ", i);
         for(usize j = 0; j < 16; j++) printk("%x ", *(buffer + i + j));
         printk("\n");
     }
     printk("\n==========================================\n");
-    printk("parse lba_sector = %x, sector_num = %x\n", lba_sector, sector_num);
+    printk("parse lba_sector = %x, sector_num = %x\n", lba_sector, sector_num);*/
 
     block_device.read(lba_sector + 1, (u8*)sblock);
-    printk("read block no %x\n", lba_sector + 1);
+    /*printk("read block no %x\n", lba_sector + 1);
     for(usize i = 0; i < BLOCK_SIZE; i += 16) {
         printk("0x%llx:    ", i);
         for(usize j = 0; j < 16; j++) printk("%x ", *((u8*)sblock + i + j));
         printk("\n");
     }
-    printk("\n==========================================\n");
+    printk("\n==========================================\n");*/
 
     printk("num blocks = %d\n", sblock->num_blocks);
     printk("num data blocks = %d\n", sblock->num_data_blocks);

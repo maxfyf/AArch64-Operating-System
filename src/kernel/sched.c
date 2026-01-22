@@ -90,10 +90,11 @@ static void update_this_state(enum procstate new_state)
 
 static Proc *pick_next()
 {
+    queue_lock(pq);
     if(queue_empty(pq)) {
+	queue_unlock(pq);
 	return cpus[cpuid()].sched.idle;
     } else {
-	queue_lock(pq);
 	Proc *p = ((QNode*)queue_front(pq)) -> proc;
 	queue_pop(pq);
 	queue_unlock(pq);

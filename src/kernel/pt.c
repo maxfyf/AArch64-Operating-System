@@ -159,7 +159,7 @@ int copyin(struct pgdir *pd, void *va, void *p, usize len)
 	pa0 = (void*)PTE_ADDRESS(*pte_p);
 	l = (u64)va0 + PAGE_SIZE - (u64)va;
 	if(l > len) l = len;
-	memcpy(p, (void*)((u64)pa0 + (u64)va - (u64)va0), l);
+	memcpy(p, (void*)P2K(pa0 + (u64)va - (u64)va0), l);
 	len -= l;
 	p += l;
 	va = va0 + PAGE_SIZE;
@@ -174,17 +174,22 @@ int copyin(struct pgdir *pd, void *va, void *p, usize len)
 int copyout(struct pgdir *pd, void *va, void *p, usize len)
 {
     /* (Final) TODO BEGIN */
+    //printk("copyout(%llx, %llx, %llx)\n", (u64)va, (u64)p, len);
     PTEntriesPtr pte_p;
     void *va0, *pa0;
     usize l;
     while(len > 0) {
 	va0 = (void*)((u64)va / PAGE_SIZE * PAGE_SIZE);
+	//printk("page vaddr: %llx\n", (u64)va0);
 	pte_p = get_pte(pd, (u64)va0, true);
+	//printk("pte_p: %llx\n", (u64)pte_p);
 	if(!pte_p || (*pte_p & PTE_USER_DATA) != PTE_USER_DATA) return -1;
 	pa0 = (void*)PTE_ADDRESS(*pte_p);
+	//printk("pa: %llx\n", (u64)pa0);
         l = (u64)va0 + PAGE_SIZE - (u64)va;
 	if(l > len) l = len;
-	memcpy((void*)((u64)pa0 + (u64)va - (u64)va0), p, l);
+	memcpy((void*)P2K(pa0 + (u64)va - (u64)va0), p, l);
+	//printk("memcpy ok\n");
 	len -= l;
 	p += l;
 	va = va0 + PAGE_SIZE;
@@ -203,7 +208,7 @@ int clearout(struct pgdir *pd, void *va, usize len) {
         pa0 = (void*)PTE_ADDRESS(*pte_p);
         l = (u64)va0 + PAGE_SIZE - (u64)va;
         if(l > len) l = len;
-        memset((void*)((u64)pa0 + (u64)va - (u64)va0), 0, l);
+        memset((void*)P2K(pa0 + (u64)va - (u64)va0), 0, l);
         len -= l;
         va = va0 + PAGE_SIZE;
     }

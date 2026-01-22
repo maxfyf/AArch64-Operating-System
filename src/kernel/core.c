@@ -3,11 +3,7 @@
 #include <kernel/printk.h>
 #include <kernel/sched.h>
 #include <test/test.h>
-#include <common/string.h>
-#include <common/buf.h>
 #include <driver/memlayout.h>
-#include <driver/virtio.h>
-#include <fs/block_device.h>
 
 volatile bool panic_flag;
 void trap_return(u64);
@@ -28,6 +24,13 @@ NO_RETURN void idle_entry()
     arch_stop_cpu();
 }
 
+extern int execve(const char *path, char *const argv[], char *const envp[]);
+void call_exec(u64 arg)
+{
+    (void)arg;
+    execve("/init", NULL, NULL);
+}
+
 NO_RETURN void kernel_entry()
 {
     init_filesystem();
@@ -37,14 +40,6 @@ NO_RETURN void kernel_entry()
     // vm_test();
     // user_proc_test();
     // io_test();
-
-    Buf b;
-    memset(&b, 0, sizeof(Buf));
-    virtio_blk_rw(&b);
-    ASSERT(b.flags == B_VALID);
-    lba_sector = *(int*)&b.data[0x1CE + 0x8];
-    sector_num = *(int*)&b.data[0x1CE + 0xC];
-    printk("parse lba_sector = %x, sector_num = %x\n", lba_sector, sector_num);
 
     /**
      * (Final) TODO BEGIN 
@@ -63,9 +58,16 @@ NO_RETURN void kernel_entry()
     p->ucontext->elr = EXTMEM;
     p->ucontext->spsr = 0;
 
+    printk("First user proc created\n");
+
     start_proc(p, trap_return, 0);
 
-    while(1) yield();
+    printk("First user proc started\n");
+
+    while(1) {
+	int id = wait(NULL);
+	(void)id;
+    }
     /* (Final) TODO END */
 }
 
