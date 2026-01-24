@@ -13,7 +13,10 @@ typedef struct QNode QNode;
 
 typedef struct UserContext {
     u64 spsr, elr;
-    u64 x[18];
+    u64 usp, x30;
+    u64 tpidr0;
+    u64 q0[2];
+    u64 x[30];
 } UserContext;
 
 typedef struct KernelContext {

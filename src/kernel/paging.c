@@ -15,8 +15,7 @@
 
 void init_sections(ListNode *section_head) {
     /* (Final) TODO BEGIN */
-    struct pgdir *pd = &(thisproc()->pgdir);
-    memcpy(&(pd->section_head), section_head, sizeof(ListNode));
+    (void)section_head;
     /* (Final) TODO END */
 }
 
@@ -54,11 +53,13 @@ u64 sbrk(i64 size) {
 
 int pgfault_handler(u64 iss) {
     Proc *p = thisproc();
-    printk("Page fault, return addr elr = 0x%llx\n", p->ucontext->elr);
+    printk("Proc %d: page fault, return addr elr = 0x%llx, pgdir = %llx, ttbr = %llx\n", p->pid, p->ucontext->elr, (u64)(p->pgdir.pt), arch_get_ttbr0());
     struct pgdir *pd = &p->pgdir;
     u64 addr = arch_get_far(); // Attempting to access this address caused the page fault
 
     printk("fault addr: 0x%llx\n", addr);
+    //if(addr == 0x7fffffffe000) printk("pte pointer 0x%llx (addr 0x%llx, flags 0x%llx) for va 0x7fffffffe000\n", (u64)get_pte(pd, 0x7fffffffe000, false), (u64)PTE_ADDRESS(*get_pte(pd, 0x7fffffffe000, false)), (u64)PTE_FLAGS(*get_pte(pd, 0x7fffffffe000, false)));
+    
     /** 
      * (Final) TODO BEGIN
      * 
@@ -67,8 +68,7 @@ int pgfault_handler(u64 iss) {
      * 3. Handle the page fault accordingly.
      * 4. Return to user code or kill the process.
      */
-    //u64 dfsc = iss & 0x3f;
-    (void)iss;
+    u64 dfsc = iss & 0x3f;
     //printk("dfsc = 0x%llx\n", dfsc);
     struct section *st = NULL;
     //printk("traversing section list start, pd = 0x%llx\n", (u64)pd);
@@ -79,32 +79,35 @@ int pgfault_handler(u64 iss) {
 	//printk("check section from 0x%llx to 0x%llx\n", (u64)(temp->begin), (u64)(temp->end));
 	if(addr >= temp->begin && addr < temp->end) {
 	    st = temp;
-	    //break;
+	    break;
 	}
     }
     //printk("st addr: 0x%llx\n", (u64)st);
-    bool is_stack = (addr <= USER_STACK_TOP - STACK_GUARD_SIZE && addr > USER_STACK_TOP - MAX_STACK_SIZE - STACK_GUARD_SIZE);
+    bool is_stack = (addr < USER_STACK_TOP - STACK_GUARD_SIZE && addr >= USER_STACK_TOP - MAX_STACK_SIZE - STACK_GUARD_SIZE);
     if(!st && !is_stack) {
 	//printk("wrong addr\n");
 	p->killed = true;
 	return -1;
     } else {
-	/*switch(dfsc) {
+	switch(dfsc) {
 	case 0x04:
-	case 0x05:*/
+	case 0x05:
+	case 0x06:
+	case 0x07:
+	case 0x24:
 	    //printk("page to be allocated\n");
 	    if(is_stack) {
-		printk("stack data\n");
+		//printk("stack data\n");
 		u64 end = ((u64)addr + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
 		u64 begin = end - PAGE_SIZE;
 		u64 flags = PTE_USER_DATA | PTE_RW;
                 void *pa = kalloc_page();
-	        memset(pa, 0, PAGE_SIZE);
+		memset(pa, 0, PAGE_SIZE);
 		vmmap(pd, begin, pa, flags);
 	    } else {
-		printk("section data\n");
-		printk("section begin addr = 0x%llx, section end addr = 0x%llx\n", st->begin, st->end);
-		printk("section offset = 0x%llx\n", st->offset);
+		//printk("section data\n");
+		//printk("section begin addr = 0x%llx, section end addr = 0x%llx\n", st->begin, st->end);
+		//printk("section offset = 0x%llx\n", st->offset);
 	        u64 begin = st->begin / PAGE_SIZE * PAGE_SIZE;
                 u64 end = (st->end + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
                 usize num = (usize)((end - begin) / PAGE_SIZE);
@@ -124,13 +127,15 @@ int pgfault_handler(u64 iss) {
 			    kfree_page(pg);
 			    return -1;
 			}
-			/*printk("\ncopyout the following content in page fault:\n");
-			for(usize i = (usize)pg; i < (usize)pg + l; i += 16) {
-		            printk("0x%llx:    ", i - (usize)pg + (usize)(st->begin));
-			    for(usize j = 0; j < 16; j++) printk("%x ",*((u8*)i + j));
-			    printk("\n");
-    			}
-    			printk("\n==========================================\n");*/
+			/*if(p->pid == 6) {
+			    printk("\ncopyout the following content in page fault:\n");
+			    for(usize i = (usize)pg; i < (usize)pg + l; i += 16) {
+		                printk("0x%llx:    ", i - (usize)pg + (usize)(st->begin));
+			        for(usize j = 0; j < 16; j++) printk("%x ",*((u8*)i + j));
+			        printk("\n");
+    		    	    }
+    			    printk("\n==========================================\n");
+			}*/
 
 			rem -= l;
 		    }
@@ -139,14 +144,18 @@ int pgfault_handler(u64 iss) {
 		//printk("section file read\n");
                 if(st->end - st->begin > st->length) clearout(pd, (void*)(st->begin + st->length), st->end - st->begin - st->length);
 	        //printk("bss cleared\n");
-		attach_pgdir(pd);
 	    }
 	    return 0;
-        /*default:
+	case 0x0d:
+	case 0x0e:
+	case 0x0f:
+	    printk("Permission fault\n");
+	    return 0;
+        default:
 	    //printk("unknown page fault type\n");
 	    p->killed = true;
 	    return -1;
-	}*/
+	}
     }
     /* (Final) TODO END */
 }

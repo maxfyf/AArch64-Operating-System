@@ -26,6 +26,7 @@ void *syscall_table[NR_SYSCALL] = {
 void syscall_entry(UserContext *context)
 {
     u64 id = context -> x[8];
+    //printk("syscall id: %lld, syscall func 0x%llx\n", id, (u64)syscall_table[id]);
     if(id >= NR_SYSCALL) PANIC();
 
     syscall call = (syscall)syscall_table[id];

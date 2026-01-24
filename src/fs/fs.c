@@ -37,13 +37,13 @@ void init_filesystem() {
     }
     printk("\n==========================================\n");*/
 
-    printk("num blocks = %d\n", sblock->num_blocks);
+    /*printk("num blocks = %d\n", sblock->num_blocks);
     printk("num data blocks = %d\n", sblock->num_data_blocks);
     printk("num inodes = %d, inodes per block = %d\n", sblock->num_inodes, (int)(BLOCK_SIZE / sizeof(InodeEntry)));
     printk("num log blocks = %d\n", sblock->num_log_blocks);
     printk("log start = %d\n", sblock->log_start);
     printk("inode start = %d\n", sblock->inode_start);
-    printk("bitmap start = %d\n", sblock->bitmap_start);
+    printk("bitmap start = %d\n", sblock->bitmap_start);*/
 
     init_bcache(sblock, &block_device);
     init_inodes(sblock, &bcache);

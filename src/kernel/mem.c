@@ -265,5 +265,7 @@ void kfree(void* ptr) {
 }
 
 void* get_zero_page() {
-    return NULL;
+    void *p = kalloc_page();
+    memset(p, 0, PAGE_SIZE);
+    return p;
 }

@@ -75,6 +75,9 @@ void user_proc_test()
 	p->ucontext->x[0] = i;
 	p->ucontext->elr = EXTMEM;
 	p->ucontext->spsr = 0;
+	p->ucontext->usp = 0;
+	p->ucontext->x30 = 0;
+	for(int j = 1; j < 30; j++) p->ucontext->x[j] = 0;
 
         pids[i] = start_proc(p, trap_return, 0);
         printk("pid[%d] = %d\n", i, pids[i]);

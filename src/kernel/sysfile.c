@@ -117,6 +117,7 @@ define_syscall(munmap, void *addr, size_t length)
 
 define_syscall(dup, int fd)
 {
+      //printk("syscall dup start\n");
     struct file *f = fd2file(fd);
     if (!f)
         return -1;
@@ -124,37 +125,45 @@ define_syscall(dup, int fd)
     if (fd < 0)
         return -1;
     file_dup(f);
+      //printk("syscall dup end\n");
     return fd;
 }
 
 define_syscall(read, int fd, char *buffer, int size)
 {
+      //printk("syscall read start\n");
     struct file *f = fd2file(fd);
     if (!f || size <= 0 || !user_writeable(buffer, size))
         return -1;
+      //printk("syscall read end\n");
     return file_read(f, buffer, size);
 }
 
 define_syscall(write, int fd, char *buffer, int size)
 {
+      //printk("syscall write start\n");
     struct file *f = fd2file(fd);
     if (!f || size <= 0 || !user_readable(buffer, size))
         return -1;
+      //printk("syscall write end\n");
     return file_write(f, buffer, size);
 }
 
 define_syscall(writev, int fd, struct iovec *iov, int iovcnt)
 {
+      //printk("syscall writev start\n");
     struct file *f = fd2file(fd);
     struct iovec *p;
     if (!f || iovcnt <= 0 || !user_readable(iov, sizeof(struct iovec) * iovcnt))
         return -1;
+    //printk("user readable\n");
     usize tot = 0;
     for (p = iov; p < iov + iovcnt; p++) {
         if (!user_readable(p->iov_base, p->iov_len))
             return -1;
-        tot += file_write(f, p->iov_base, p->iov_len);
+	tot += file_write(f, p->iov_base, p->iov_len);
     }
+      //printk("syscall writev end\n");
     return tot;
 }
 
@@ -353,6 +362,7 @@ Inode *create(const char *path, short type, short major, short minor,
 
 define_syscall(openat, int dirfd, const char *path, int omode)
 {
+      //printk("syscall openat start\n");
     int fd;
     struct file *f;
     Inode *ip;
@@ -375,13 +385,17 @@ define_syscall(openat, int dirfd, const char *path, int omode)
             return -1;
         }
     } else {
+	  //printk("find file\n");
         if ((ip = namei(path, &ctx)) == 0) {
             bcache.end_op(&ctx);
+	      //printk("file not found\n");
             return -1;
         }
+	  //printk("file found\n");
         inodes.lock(ip);
     }
 
+      //printk("alloc file starts\n");
     if ((f = file_alloc()) == 0 || (fd = fdalloc(f)) < 0) {
         if (f)
             file_close(f);
@@ -398,6 +412,7 @@ define_syscall(openat, int dirfd, const char *path, int omode)
     f->off = 0;
     f->readable = !(omode & O_WRONLY);
     f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
+      //printk("syscall openat end\n");
     return fd;
 }
 
@@ -428,6 +443,7 @@ define_syscall(mkdirat, int dirfd, const char *path, int mode)
 
 define_syscall(mknodat, int dirfd, const char *path, mode_t mode, dev_t dev)
 {
+      //printk("syscall mknodat start\n");
     (void)mode;
     Inode *ip;
     if (!user_strlen(path, 256))
@@ -449,6 +465,7 @@ define_syscall(mknodat, int dirfd, const char *path, mode_t mode, dev_t dev)
     inodes.unlock(ip);
     inodes.put(&ctx, ip);
     bcache.end_op(&ctx);
+      //printk("mknodat end\n");
     return 0;
 }
 

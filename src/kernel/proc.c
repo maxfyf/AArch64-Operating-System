@@ -8,6 +8,7 @@
 #include <kernel/pt.h>
 #include <kernel/printk.h>
 #include <kernel/paging.h>
+#include <aarch64/intrinsic.h>
 #include <fs/inode.h>
 #include <fs/file.h>
 #define MAX_PID 32767
@@ -19,6 +20,7 @@ SpinLock pidlock;
 
 void kernel_entry();
 u64 proc_entry(void (*entry)(u64), u64 arg);
+void trap_return(u64);
 static SpinLock plock;
 
 void acquire_proc_lock()
@@ -269,19 +271,23 @@ int fork()
      * 5. Set the state of the new proc to RUNNABLE.
      * 6. Activate the new proc and return its pid.
      */
+    //printk("fork start\n");
     Proc *parent = thisproc();
     Proc *child = create_proc();
-    child->state = RUNNABLE;
     set_parent(child, parent);
+    //printk("proc basic info ok\n");
 
     init_pgdir(&(child->pgdir));
     copy_pt(&(child->pgdir), &(parent->pgdir));
     memset(&(child->pgdir.section_head), 0, sizeof(ListNode));
     copy_sections(&(parent->pgdir.section_head), &(child->pgdir.section_head));
+    //printk("parent pgdir = 0x%llx, child pgdir = 0x%llx, ttbr = 0x%llx\n", (u64)(parent->pgdir.pt), (u64)(child->pgdir.pt), arch_get_ttbr0());
+    //printk("pgdir ok\n");
 
     memcpy(child->ucontext, parent->ucontext, sizeof(UserContext));
     child->ucontext->x[0] = 0;
-    memcpy(child->kcontext, parent->kcontext, sizeof(KernelContext));
+    //memcpy(child->kcontext, parent->kcontext, sizeof(KernelContext));
+    //printk("ucontext ok\n");
 
     File **oftp0 = parent->oftable.oft, **oftp;
     bool first = true;
@@ -302,7 +308,11 @@ int fork()
 	}
 	oftp0 = (File**)*(oftp0 + OFT);
     }
+    //printk("oftp ok\n");
+
     child->cwd = inodes.share(parent->cwd);
+    start_proc(child, trap_return, 0);
+    //printk("fork end\n");
     return parent->pid;
     /* (Final) TODO END */
 }

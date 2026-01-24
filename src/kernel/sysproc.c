@@ -31,11 +31,13 @@ define_syscall(pstat) { return (u64)left_page_cnt(); }
 define_syscall(sbrk, i64 size) { return sbrk(size); }
 
 define_syscall(clone, int flag, void *childstk) {
+      //printk("syscall clone start\n");
     if (flag != 17) {
         printk("sys_clone: flags other than SIGCHLD are not supported.\n");
         return -1;
     }
     (void)childstk;
+      //printk("syscall clone end, entering fork\n");
     return fork();
 }
 

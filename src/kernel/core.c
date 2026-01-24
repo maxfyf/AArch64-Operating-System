@@ -57,12 +57,15 @@ NO_RETURN void kernel_entry()
     p->ucontext->x[0] = 0;
     p->ucontext->elr = EXTMEM;
     p->ucontext->spsr = 0;
+    p->ucontext->usp = 0;
+    p->ucontext->x30 = 0;
+    for(usize i = 1; i < 30; i++) p->ucontext->x[i] = 0;
 
-    printk("First user proc created\n");
+    //printk("First user proc created\n");
 
     start_proc(p, trap_return, 0);
 
-    printk("First user proc started\n");
+    //printk("First user proc started\n");
 
     while(1) {
 	int id = wait(NULL);

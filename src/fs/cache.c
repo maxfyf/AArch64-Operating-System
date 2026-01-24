@@ -91,6 +91,7 @@ static INLINE void device_read(Block *block) {
 // write the content back to disk.
 static INLINE void device_write(Block *block) {
     //printk("------ CPU %lld is writing block %d\n",cpuid(), (u32)block->block_no); 
+    //printk("block addr = 0x%llx, src addr from 0x%llx to 0x%llx\n", (u64)block, (u64)(block->data), (u64)(block->data) + BLOCK_SIZE - 1);
     device->write(block->block_no + lba_sector, block->data);
     //printk("======done\n");
 }
@@ -327,6 +328,7 @@ static void cache_sync(OpContext *ctx, Block *block) {
 static void cache_end_op(OpContext *ctx) {
     ASSERT(ctx);
 
+    //printk("end op\n");
     Block *block, *log_block;
     usize mark = 0;
     for(usize i = 0; i < OP_MAX_NUM_BLOCKS - ctx->rm; i++) {
@@ -345,18 +347,23 @@ static void cache_end_op(OpContext *ctx) {
 	cache_release(block);
 	cache_release(log_block);
     }
+    //printk("writing into log blocks ok\n");
     acquire_spinlock(&lock);
     log.rm += OP_MAX_NUM_BLOCKS - ctx->new_block_cnt;
     log.commit_cnt++;
     release_spinlock(&lock);
+    //printk("update log ok\n");
     
     if(log.commit_cnt == log.atom_op_cnt) {
+	//printk("checkpoint start\n");
 	acquire_spinlock(&lock);
 	log.checkpointing = true;
 	memcpy(log_header_block->data, &header, sizeof(LogHeader));
 	release_spinlock(&lock);
+	//printk("device write start\n");
 	device_write(log_header_block);
-        for(usize i = 0; i < header.num_blocks; i++) {
+        //printk("device write ok\n");
+	for(usize i = 0; i < header.num_blocks; i++) {
             log_block = cache_acquire(sblock->log_start + 1 + i);
 	    block = cache_acquire(header.block_no[i]);
             memcpy(block->data, log_block->data, BLOCK_SIZE);
@@ -378,6 +385,7 @@ static void cache_end_op(OpContext *ctx) {
 	log.rm = LOG_MAX_SIZE - 1;
 	log.checkpointing = false;
         release_spinlock(&lock);
+	//printk("checkpoint ok\n");
     }
 }
 

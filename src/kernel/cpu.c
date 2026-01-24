@@ -108,7 +108,9 @@ void set_cpu_on()
 void set_cpu_off()
 {
     if (!_arch_disable_trap()) 
-        PANIC();
+    { while(1);
+        //PANIC();
+    }
     cpus[cpuid()].online = false;
     printk("CPU %lld: stopped\n", cpuid());
 }

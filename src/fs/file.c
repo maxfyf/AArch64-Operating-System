@@ -8,6 +8,7 @@
 #include <fs/pipe.h>
 #include <kernel/mem.h>
 #include <kernel/sched.h>
+#include <kernel/printk.h>
 
 // the global file table.
 static struct ftable ftable;
@@ -105,28 +106,37 @@ isize file_read(struct file* f, char* addr, isize n) {
 /* Write to file f. */
 isize file_write(struct file* f, char* addr, isize n) {
     /* (Final) TODO BEGIN */
+    //printk("file write start, addr = 0x%llx, length = 0x%llx\n", (u64)addr, n);
     if(f->writable == 0) return -1;
     usize l;
     isize res = 0;
     if(f->type == FD_PIPE) {
 	res = pipe_write(f->pipe, (u64)addr, n);
     } else {
+	//printk("writing file no %d\n", (int)(f->ip->inode_no));
 	isize max_op_len = (((OP_MAX_NUM_BLOCKS - 4) >> 1) * BLOCK_SIZE);
 	isize i = 0;
 	while(i < n) {
 	    isize actual_len = n - i;
 	    if(actual_len > max_op_len) actual_len = max_op_len;
+	    //printk("about to write len = 0x%llx\n", (u64)actual_len);
 	    OpContext ctx;
             bcache.begin_op(&ctx);
 	    inodes.lock(f->ip);
             l = inodes.write(&ctx, f->ip, (u8*)addr, f->off, (usize)actual_len);
+	    //printk("write length 0x%llx ok\n", l);
             f->off += l;
+	    //printk("offset updated\n");
 	    inodes.unlock(f->ip);
+	    //printk("inode unlocked\n");
 	    bcache.end_op(&ctx);
+	    //printk("op ended\n");
 	    i += (isize)l;
         }
 	res = (i == n ? n : -1);
+	//printk("res = %d\n", (int)res);
     }
+    //printk("file write end\n");
     /* (Final) TODO END */
     return res;
 }

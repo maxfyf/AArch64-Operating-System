@@ -46,33 +46,40 @@ PTEntriesPtr get_pte(struct pgdir *pgdir, u64 va, bool alloc)
 
 void copy_pt(struct pgdir *dst, struct pgdir *src)
 {
+    //printk("copy_pt start\n");
     PTEntriesPtr dst0, src0 = src->pt;
     dst0 = dst->pt = (PTEntriesPtr)kalloc_page();
     memset(dst0, 0, PAGE_SIZE);
-    for(usize i = 0; i < 0x1ff; i++) {
+    //printk("dst0 = 0x%llx\n", (u64)dst0);
+    for(usize i = 0; i <= 0x1ff; i++) {
         PTEntriesPtr dst1, src1 = (PTEntriesPtr)(PTE_ADDRESS(*(src0 + i)));
 	if(src1) {
 	    dst1 = (PTEntriesPtr)kalloc_page();
 	    memset(dst1, 0, PAGE_SIZE);
+	    //printk("dst1 = 0x%llx\n", (u64)dst1);
 	    *(dst0 + i) = (u64)K2P((u64)dst1) | PTE_FLAGS(*(src0 + i));
-            for(usize j = 0; j < 0x1ff; j++) {
-		PTEntriesPtr dst2, src2 = (PTEntriesPtr)(PTE_ADDRESS(*(src1 + j)));
+            for(usize j = 0; j <= 0x1ff; j++) {
+		PTEntriesPtr dst2, src2 = (PTEntriesPtr)(PTE_ADDRESS(*((PTEntriesPtr)P2K((u64)src1) + j)));
 		if(src2) {
 		    dst2 = (PTEntriesPtr)kalloc_page();
 		    memset(dst2, 0, PAGE_SIZE);
-		    *(dst1 + j) = (u64)K2P((u64)dst2) | PTE_FLAGS(*(src1 + j));
-		    for(usize k = 0; k < 0x1ff; k++) {
-			PTEntriesPtr dst3, src3 = (PTEntriesPtr)(PTE_ADDRESS(*(src2 + k)));
+		    //printk("dst2 = 0x%llx\n", (u64)dst2);
+		    *(dst1 + j) = (u64)K2P((u64)dst2) | PTE_FLAGS(*((PTEntriesPtr)P2K((u64)src1) + j));
+		    for(usize k = 0; k <= 0x1ff; k++) {
+			PTEntriesPtr dst3, src3 = (PTEntriesPtr)(PTE_ADDRESS(*((PTEntriesPtr)P2K((u64)src2) + k)));
 			if(src3) {
 			    dst3 = (PTEntriesPtr)kalloc_page();
 			    memset(dst3, 0, PAGE_SIZE);
-			    *(dst2 + k) = (u64)K2P((u64)dst3) | PTE_FLAGS(*(src2 + k));
-			    for(usize l = 0; l < 0x1ff; l++) {
-				PTEntriesPtr dst4, src4 = (PTEntriesPtr)(PTE_ADDRESS(*(src3 + l)));
+			    //printk("dst3 = 0x%llx\n", (u64)dst3);
+			    *(dst2 + k) = (u64)K2P((u64)dst3) | PTE_FLAGS(*((PTEntriesPtr)P2K((u64)src2) + k));
+			    for(usize l = 0; l <= 0x1ff; l++) {
+				PTEntriesPtr dst4, src4 = (PTEntriesPtr)(PTE_ADDRESS(*((PTEntriesPtr)P2K((u64)src3) + l)));
 				if(src4) {
 				    dst4 = (PTEntriesPtr)kalloc_page();
-				    memcpy(dst4, src4, PAGE_SIZE);
-				    *(dst3 + l) = (u64)K2P((u64)dst4) | PTE_FLAGS(*(src3 + l));
+				    memcpy(dst4, (void*)P2K((u64)src4), PAGE_SIZE);
+				    //printk("k-allocated va: 0x%llx\n", (i << 39) + (j << 30) + (k << 21) + (l << 12));
+				    //printk("dst4 = 0x%llx\n", (u64)dst4);
+				    *(dst3 + l) = (u64)K2P((u64)dst4) | PTE_FLAGS(*((PTEntriesPtr)P2K((u64)src3) + l));
 				}
 			    }
 			}
@@ -81,6 +88,7 @@ void copy_pt(struct pgdir *dst, struct pgdir *src)
 	    }
 	}
     }
+    //printk("copy_pt ok\n");
 }
 
 void init_pgdir(struct pgdir *pgdir)
