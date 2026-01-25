@@ -1,5 +1,6 @@
 #include <kernel/console.h>
 #include <kernel/sched.h>
+#include <kernel/printk.h>
 #include <common/string.h>
 #include <aarch64/intrinsic.h>
 #include <fs/inode.h>
@@ -43,6 +44,7 @@ isize console_write(Inode *ip, char *buf, isize n)
 
     isize i;
     for(i = 0; i < n; i++) uart_put_char(buf[i]);
+    //printk("console write \"%s\", len = %lld\n", buf, i);
     return i;
     /* (Final) TODO END */
 }
@@ -77,6 +79,7 @@ isize console_read(Inode *ip, char *dst, isize n)
 	rem--;
 	if(c == '\n') break;
     }
+    //printk("console read \"%s\", len = %lld\n", dst, n - rem);
 
     release_spinlock(&cons.lock);
     return n - rem;
@@ -86,6 +89,7 @@ isize console_read(Inode *ip, char *dst, isize n)
 void console_intr(char c)
 {
     /* (Final) TODO BEGIN */
+    //printk("console intr\n");
     acquire_spinlock(&cons.lock);
 
     if(c == '\r') c = '\n';

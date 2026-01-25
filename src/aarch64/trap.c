@@ -20,15 +20,15 @@ void trap_global_handler(UserContext *context)
 
     arch_reset_esr();
 
-    if(ec == ESR_EC_IABORT_EL0) printk("iabort el0\n");
+    /*if(ec == ESR_EC_IABORT_EL0) printk("iabort el0\n");
     else if(ec == ESR_EC_IABORT_EL1) printk("iablort el1\n");
     else if(ec == ESR_EC_DABORT_EL0) printk("dabort el0\n");
-    else if(ec == ESR_EC_DABORT_EL1) printk("dabort el1\n");
+    else if(ec == ESR_EC_DABORT_EL1) printk("dabort el1\n");*/
     switch (ec) {
     case ESR_EC_UNKNOWN: {
         if (ir)
 	{
-            printk("return addr elr = 0x%llx, spsr = 0x%llx, pid = %d\n", thisproc()->ucontext->elr, thisproc()->ucontext->spsr, thisproc()->pid);
+            //printk("return addr elr = 0x%llx, spsr = 0x%llx, pid = %d\n", thisproc()->ucontext->elr, thisproc()->ucontext->spsr, thisproc()->pid);
             PANIC();
 	}
 	else {
@@ -48,8 +48,8 @@ void trap_global_handler(UserContext *context)
     case ESR_EC_IABORT_EL1:
     case ESR_EC_DABORT_EL0:
     case ESR_EC_DABORT_EL1: {
-        if(ec & (1 << 23)) printk("caused by write\n");
-        else printk("caused by read\n");
+        /*if(ec & (1 << 23)) printk("caused by write\n");
+        else printk("caused by read\n");*/
         pgfault_handler(iss);
     //printk("---- pgfault return to user 0x%llx, 0x%llx, %d\n", context->elr, context->spsr, thisproc()->pid);
     } break;

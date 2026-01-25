@@ -215,6 +215,9 @@ NO_RETURN void exit(int code)
         }
     }
     free_pgdir(&(proc -> pgdir));
+    free_sections(&(proc -> pgdir));
+    
+    free_oftable(&(proc->oftable));
     
     acquire_sched_lock();
     sched(ZOMBIE);
@@ -304,10 +307,13 @@ int fork()
 	    if(*(oftp0 + i)) {
 		*(oftp + i) = *(oftp0 + i);
 		file_dup(*(oftp0 + i));
+		//printk("fork (proc %d): file dup 0x%llx\n", thisproc()->pid, (u64)*(oftp0 + i));
+		//printk("fork: fd %lld in proc %d's oftable\n", i, child->pid);
 	    }
 	}
 	oftp0 = (File**)*(oftp0 + OFT);
     }
+    //printk("oft of child proc %d addr 0x%llx: 0x%llx\n", child->pid, (u64)child, (u64)(child->oftable.oft));
     //printk("oftp ok\n");
 
     child->cwd = inodes.share(parent->cwd);

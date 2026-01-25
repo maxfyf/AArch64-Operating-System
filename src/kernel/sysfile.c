@@ -39,6 +39,7 @@ struct file **fd2file_p(int fd, bool alloc)
     bool start = true;
     while(true) {
         if(!oftp) {
+	      //printk("oftable is empty in proc %d addr 0x%llx\n", p->pid, (u64)p);
 	    if(!alloc) return NULL;
 	    else {
 		if(start) oftp = prev = p->oftable.oft = (File**)kalloc_page();
@@ -49,7 +50,9 @@ struct file **fd2file_p(int fd, bool alloc)
 		start = false;
 	    }
 	}
-        if((long unsigned int)fd < OFT) return oftp + fd;
+        if((long unsigned int)fd < OFT) {
+	    return oftp + fd;
+	}
         oftp = (File**)*(oftp + OFT);
         fd -= OFT;
     }
@@ -75,6 +78,7 @@ int fdalloc(struct file *f)
     /* (Final) TODO BEGIN */
     for(usize fd = 0; fd < NFILE; fd++) {
         if(!fd2file(fd)) {
+    	      //printk("write fd %lld in proc %d\n", fd, thisproc()->pid);
 	    *fd2file_p(fd, true) = f;
             return (int)fd;
 	}
@@ -122,9 +126,10 @@ define_syscall(dup, int fd)
     if (!f)
         return -1;
     fd = fdalloc(f);
+    file_dup(f);
     if (fd < 0)
         return -1;
-    file_dup(f);
+      //printk("syscall dup (proc %d): file dup 0x%llx\n", thisproc()->pid, (u64)f);
       //printk("syscall dup end\n");
     return fd;
 }
@@ -170,10 +175,11 @@ define_syscall(writev, int fd, struct iovec *iov, int iovcnt)
 define_syscall(close, int fd)
 {
     /* (Final) TODO BEGIN */
-    File *f = fd2file(fd);
-    if(!f) return -1; 
-    file_close(f);
-    memset(f, 0, sizeof(File));
+    File **f = fd2file_p(fd, false);
+    if(!f || !*f) return -1; 
+    file_close(*f);
+    *f = 0;
+      //printk("syscall close (proc %d): file close\n", thisproc()->pid);
     /* (Final) TODO END */
     return 0;
 }
@@ -395,10 +401,12 @@ define_syscall(openat, int dirfd, const char *path, int omode)
         inodes.lock(ip);
     }
 
-      //printk("alloc file starts\n");
+      //printk("-------alloc file starts\n");
     if ((f = file_alloc()) == 0 || (fd = fdalloc(f)) < 0) {
-        if (f)
+        if (f) {
             file_close(f);
+	      printk("syscall openat (proc %d): file close\n", thisproc()->pid);
+	}
         inodes.unlock(ip);
         inodes.put(&ctx, ip);
         bcache.end_op(&ctx);
@@ -412,6 +420,7 @@ define_syscall(openat, int dirfd, const char *path, int omode)
     f->off = 0;
     f->readable = !(omode & O_WRONLY);
     f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
+
       //printk("syscall openat end\n");
     return fd;
 }
@@ -449,13 +458,13 @@ define_syscall(mknodat, int dirfd, const char *path, mode_t mode, dev_t dev)
     if (!user_strlen(path, 256))
         return -1;
     if (dirfd != AT_FDCWD) {
-        printk("sys_mknodat: dirfd unimplemented\n");
+        //printk("sys_mknodat: dirfd unimplemented\n");
         return -1;
     }
 
     unsigned int ma = major(dev);
     unsigned int mi = minor(dev);
-    printk("mknodat: path '%s', major:minor %u:%u\n", path, ma, mi);
+    //printk("mknodat: path '%s', major:minor %u:%u\n", path, ma, mi);
     OpContext ctx;
     bcache.begin_op(&ctx);
     if ((ip = create(path, INODE_DEVICE, (short)ma, (short)mi, &ctx)) == 0) {

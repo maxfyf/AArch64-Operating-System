@@ -35,7 +35,7 @@ NO_RETURN void kernel_entry()
 {
     init_filesystem();
 
-    printk("Hello world! (Core %lld)\n", cpuid());
+    //printk("Hello world! (Core %lld)\n", cpuid());
     // proc_test();
     // vm_test();
     // user_proc_test();
@@ -60,6 +60,8 @@ NO_RETURN void kernel_entry()
     p->ucontext->usp = 0;
     p->ucontext->x30 = 0;
     for(usize i = 1; i < 30; i++) p->ucontext->x[i] = 0;
+
+    p->oftable.oft = NULL;
 
     //printk("First user proc created\n");
 

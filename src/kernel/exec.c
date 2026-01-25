@@ -14,7 +14,7 @@
 #include <fs/file.h>
 #include <fs/inode.h>
 
-extern int fdalloc(struct file *f);
+//extern int fdalloc(struct file *f);
 u64 proc_entry(void (*entry)(u64), u64 arg);
 void trap_return(u64);
 extern void swtch(KernelContext *new_ctx, KernelContext **old_ctx);
@@ -111,6 +111,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
 	return -1;
     }
     File *f = file_alloc();
+    //printk("exec (proc %d): file alloc\n", thisproc()->pid);
     if(!f) {
 	inodes.put(&ctx, inode);
 	bcache.end_op(&ctx);
@@ -121,11 +122,11 @@ int execve(const char *path, char *const argv[], char *const envp[])
     f->writable = true;
     f->ip = inode;
     f->off = 0;
-    if(fdalloc(f) == -1) {
+    /*if(fdalloc(f) == -1) {
 	inodes.put(&ctx, inode);
 	bcache.end_op(&ctx);
 	return -1;
-    }
+    }*/
     Proc *p = thisproc();
     //if(p->pid == 6) printk("execve: ttbr of proc 6 = 0x%llx\n", arch_get_ttbr0());
     struct pgdir new_pgdir;
@@ -172,6 +173,8 @@ int execve(const char *path, char *const argv[], char *const envp[])
         else flags |= PTE_RO;
 	st->flags = flags;
 	st->fp = f;
+	file_dup(f);
+	//printk("exec: section file dup 0x%llx\n", (u64)f);
 	st->offset = phdr.p_offset;
 	st->length = phdr.p_filesz;
 	init_list_node(&(st->stnode));
@@ -294,8 +297,8 @@ int execve(const char *path, char *const argv[], char *const envp[])
     release_sched_lock();
     //printk("Stack pte = 0x%llx\n", P2K(PTE_ADDRESS((u64)*get_pte(&(p->pgdir), 0x7fffffffd000, false))));
 
-    p->oftable.oft = NULL;
     p->cwd = cwd;
+    file_close(f);
 
     //swtch(p->kcontext, &prev_kcontext);
     //printk("execve end\n");
@@ -308,6 +311,7 @@ bad:
         inodes.put(&ctx, inode);
         bcache.end_op(&ctx);
     }
+    file_close(f);
     return -1;
     /* (Final) TODO END */
 }

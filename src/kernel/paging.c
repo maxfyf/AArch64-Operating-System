@@ -53,11 +53,11 @@ u64 sbrk(i64 size) {
 
 int pgfault_handler(u64 iss) {
     Proc *p = thisproc();
-    printk("Proc %d: page fault, return addr elr = 0x%llx, pgdir = %llx, ttbr = %llx\n", p->pid, p->ucontext->elr, (u64)(p->pgdir.pt), arch_get_ttbr0());
+    //printk("Proc %d: page fault, return addr elr = 0x%llx, pgdir = %llx, ttbr = %llx\n", p->pid, p->ucontext->elr, (u64)(p->pgdir.pt), arch_get_ttbr0());
     struct pgdir *pd = &p->pgdir;
     u64 addr = arch_get_far(); // Attempting to access this address caused the page fault
 
-    printk("fault addr: 0x%llx\n", addr);
+    //printk("fault addr: 0x%llx\n", addr);
     //if(addr == 0x7fffffffe000) printk("pte pointer 0x%llx (addr 0x%llx, flags 0x%llx) for va 0x7fffffffe000\n", (u64)get_pte(pd, 0x7fffffffe000, false), (u64)PTE_ADDRESS(*get_pte(pd, 0x7fffffffe000, false)), (u64)PTE_FLAGS(*get_pte(pd, 0x7fffffffe000, false)));
     
     /** 
@@ -149,7 +149,7 @@ int pgfault_handler(u64 iss) {
 	case 0x0d:
 	case 0x0e:
 	case 0x0f:
-	    printk("Permission fault\n");
+	    //printk("Permission fault\n");
 	    return 0;
         default:
 	    //printk("unknown page fault type\n");

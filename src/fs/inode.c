@@ -601,7 +601,6 @@ static Inode* namex(const char* path,
             return NULL;
         }
         
-	//printk("file found, inode no = %lld\n", next_no);
         inodes.unlock(ip);
         inodes.put(ctx, ip);
 	next = inodes.get(next_no);
@@ -612,6 +611,7 @@ static Inode* namex(const char* path,
         inodes.put(ctx, ip);
         return NULL;
     }
+    //printk("file \"%s\" has inode no = %lld\n", name, ip->inode_no);
     /* (Final) TODO END */
     return ip;
 }

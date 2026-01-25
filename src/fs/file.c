@@ -24,6 +24,17 @@ void init_oftable(struct oftable *oftable) {
     oftable->oft = (File**)kalloc_page();
     memset(oftable->oft, 0, PAGE_SIZE);
 }
+void free_oftable(struct oftable *oftable) {
+    File **next = oftable->oft;
+    File **current;
+    while(next) {
+	current = next;
+	for(usize i = 0; i < OFT; i++) if(*(current + i)) file_close(*(current + i));
+	next = (File**)*(current + OFT);
+	kfree_page(current);
+    }
+    oftable->oft = NULL;
+}
 
 /* Allocate a file structure. */
 struct file* file_alloc() {
@@ -35,6 +46,7 @@ struct file* file_alloc() {
 	if(!(f->ref)) {
 	    res = f;
 	    res->ref = 1;
+            //printk("allocate file 0x%llx index %llx\n", (u64)f, i);
 	    break;
 	}
     }
@@ -47,8 +59,10 @@ struct file* file_alloc() {
 struct file* file_dup(struct file* f) {
     /* (Final) TODO BEGIN */
     acquire_spinlock(&(ftable.lock));
+    //printk("increase ref of file 0x%llx\n", (u64)f);
     ASSERT(f->ref);
     f->ref++;
+    //printk("increase into %d\n", f->ref);
     release_spinlock(&(ftable.lock));
     /* (Final) TODO END */
     return f;
@@ -60,9 +74,11 @@ void file_close(struct file* f) {
     acquire_spinlock(&(ftable.lock));
     ASSERT(f->ref);
     f->ref--;
+    //printk("decrease ref of file 0x%llx inode no %lld into %d\n", (u64)f, f->ip->inode_no, f->ref);
     if(f->ref) {
 	release_spinlock(&(ftable.lock));
     } else {
+	//printk("release inode of file 0x%llx inode no %lld\n", (u64)f, f->ip->inode_no);
 	File temp = *f;
 	f->type = FD_NONE;
         release_spinlock(&(ftable.lock));
