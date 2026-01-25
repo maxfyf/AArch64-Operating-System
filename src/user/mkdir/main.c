@@ -8,15 +8,17 @@
 int main(int argc, char *argv[])
 {
     /* (Final) TODO BEGIN */
-    if(argc != 1) {
+    if(!argc || strcmp(argv[0], "mkdir")) return 1;
+
+    if(argc != 2) {
 	printf("Usage: mkdir directory_path\n");
-	exit(1);
+	return 1;
     }
-    char *path = argv[0];
-    if(mkdir(path, 0755)) {
-	printf("mkdir: %s failed to create", path);
-	exit(1);
+    char *path = argv[1];
+    if(mkdir(path, 0)) {
+	printf("mkdir: %s failed to create\n", path);
+	return 1;
     }
     /* (Final) TODO END */
-    exit(0);
+    return 0;
 }

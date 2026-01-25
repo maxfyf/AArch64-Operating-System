@@ -49,8 +49,17 @@ define_syscall(exit_group, int n) { exit(n); }
 
 int execve(const char *path, char *const argv[], char *const envp[]);
 define_syscall(execve, const char *p, void *argv, void *envp) {
+    //printk("path = \"%s\"\n", p);
+    //printk("argv = 0x%llx\n", (u64)argv);
+    /*if((u64)argv == 0x40c318) {
+	printk("*argv[0] = \"%s\"\n", *(char **)argv);
+	printk("*argv[1] = \"%s\"\n", *((char **)argv + 1));
+	printk("argv[2] = 0x%llx\n", (u64)*((char **)argv + 2));
+    }*/
     if (!user_strlen(p, 256))
         return -1;
+    /*printk("========= argv = 0x%llx\n", (u64)argv);
+    if((u64)argv == 0x40c318) printk("========= argv[0] = 0x%llx\n", (u64)*((char**)argv));*/
     return execve(p, argv, envp);
 }
 

@@ -8,11 +8,12 @@
 int main(int argc, char *argv[])
 {
     /* (Final) TODO BEGIN */
-    if(argc != 1) {
+    if(!argv || strcmp(argv[0], "cat")) return 1;
+    if(argc != 2) {
 	printf("Usage: cat file_path\n");
 	return 1;
     }
-    char *path = argv[0];
+    char *path = argv[1];
     FILE *f = fopen(path, "r");
     if(!f) {
 	printf("cat: cannot open %s\n", path);

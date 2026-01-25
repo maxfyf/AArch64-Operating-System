@@ -368,7 +368,7 @@ Inode *create(const char *path, short type, short major, short minor,
 
 define_syscall(openat, int dirfd, const char *path, int omode)
 {
-      //printk("syscall openat start\n");
+      //printk("syscall openat start, path = \"%s\"\n", path);
     int fd;
     struct file *f;
     Inode *ip;
@@ -397,7 +397,7 @@ define_syscall(openat, int dirfd, const char *path, int omode)
 	      //printk("file not found\n");
             return -1;
         }
-	  //printk("file found\n");
+	  //printk("file found, inode no %lld\n", ip->inode_no);
         inodes.lock(ip);
     }
 
@@ -405,7 +405,7 @@ define_syscall(openat, int dirfd, const char *path, int omode)
     if ((f = file_alloc()) == 0 || (fd = fdalloc(f)) < 0) {
         if (f) {
             file_close(f);
-	      printk("syscall openat (proc %d): file close\n", thisproc()->pid);
+	      //printk("syscall openat (proc %d): file close\n", thisproc()->pid);
 	}
         inodes.unlock(ip);
         inodes.put(&ctx, ip);
@@ -421,7 +421,7 @@ define_syscall(openat, int dirfd, const char *path, int omode)
     f->readable = !(omode & O_WRONLY);
     f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
 
-      //printk("syscall openat end\n");
+      //printk("syscall openat end, fd = %d\n", fd);
     return fd;
 }
 
@@ -458,13 +458,13 @@ define_syscall(mknodat, int dirfd, const char *path, mode_t mode, dev_t dev)
     if (!user_strlen(path, 256))
         return -1;
     if (dirfd != AT_FDCWD) {
-        //printk("sys_mknodat: dirfd unimplemented\n");
+        printk("sys_mknodat: dirfd unimplemented\n");
         return -1;
     }
 
     unsigned int ma = major(dev);
     unsigned int mi = minor(dev);
-    //printk("mknodat: path '%s', major:minor %u:%u\n", path, ma, mi);
+    printk("mknodat: path '%s', major:minor %u:%u\n", path, ma, mi);
     OpContext ctx;
     bcache.begin_op(&ctx);
     if ((ip = create(path, INODE_DEVICE, (short)ma, (short)mi, &ctx)) == 0) {
@@ -486,7 +486,8 @@ define_syscall(chdir, const char *path)
      * Change the cwd (current working dictionary) of current process to 'path'.
      * You may need to do some validations.
      */
-    Inode *ip, *current = thisproc()->cwd;
+    Inode *ip;
+    Proc *p = thisproc();
     OpContext ctx;
     bcache.begin_op(&ctx);
     if((ip = namei(path, &ctx))) {
@@ -495,15 +496,17 @@ define_syscall(chdir, const char *path)
             inodes.unlock(ip);
 	    inodes.put(&ctx, ip);
 	    bcache.end_op(&ctx);
+	    printk("sys_chdir: path not a directory\n");
 	    return -1;
 	}
 	inodes.unlock(ip);
-        inodes.put(&ctx, current);
+        inodes.put(&ctx, p->cwd);
 	bcache.end_op(&ctx);
-	current = ip;
+	p->cwd = ip;
 	return 0;
     } else {
 	bcache.end_op(&ctx);
+	printk("sys_chdir: path not found\n");
 	return -1;
     }
     /* (Final) TODO END */

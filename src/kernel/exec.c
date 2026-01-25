@@ -39,6 +39,7 @@ void assert_valid_addr(struct pgdir *pd, u8 *start, usize length, bool stack)
 	    }
         }
     } else {
+	if(get_pte(pd, (u64)start, false) && PTE_ADDRESS(*get_pte(pd, (u64)start, false))) return;
         struct section *st = NULL;
         _for_in_list(it, pd->section_head.next) {
             struct section *temp = container_of(it, struct section, stnode);
@@ -97,6 +98,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
     OpContext ctx;
     bcache.begin_op(&ctx);
     char name[FILE_NAME_MAX_LENGTH];
+
     //printk("execve: \n");
     //printk("kstack: %llx\n", (u64)(thisproc()->kstack));
     //printk("ucontext addr: %llx\n", (u64)(thisproc()->ucontext));
@@ -136,6 +138,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
 	bcache.end_op(&ctx);
 	return -1;
     }
+
     //struct pgdir new_pgdir;
     //init_pgdir(&new_pgdir);
     //memcpy(&(p->pgdir), &new_pgdir, sizeof(struct pgdir));
@@ -194,16 +197,32 @@ int execve(const char *path, char *const argv[], char *const envp[])
     inode = 0;
     //memcpy(&new_pgdir, &(p->pgdir), sizeof(struct pgdir));
 
+    /*printk("1. argv = 0x%llx\n", (u64)argv);
+    if(argv) {
+        printk("argv[0] = 0x%llx\n", (u64)*(argv));
+        if((u64)*(argv)) printk("*argv[0] = \"%s\"\n", argv[0]);
+    }*/
+
     //memcpy(&(p->pgdir), &old_pgdir, sizeof(struct pgdir));
     u64 sp = USER_STACK_TOP - STACK_GUARD_SIZE;
     //printk("User stack top: 0x%llx\n", sp);
+    //printk("2. argv = 0x%llx\n", (u64)argv);
+    /*if(argv) {
+        printk("argv[0] = 0x%llx\n", (u64)*(argv));
+        if((u64)*(argv)) printk("*argv[0] = \"%s\"\n", argv[0]);
+    }*/
+
     for(isize i = 0; i < STACK_GUARD_SIZE; i += PAGE_SIZE) assert_valid_addr(&new_pgdir, (void*)(sp + i), 0, true);
+    
     u64 argc = 0;
-    //printk("argv = 0x%llx\n", (u64)argv);
+    //printk("3. argv = 0x%llx\n", (u64)argv);
     if(argv) {
 	//printk("==========asserting addr 0x%llx, ttbr = 0x%llx, pgdir = 0x%llx\n", (u64)argv, arch_get_ttbr0(), (u64)(pd->pt));
 	assert_valid_addr(pd, (u8*)argv, 0, false);
-	while(argv[argc]) argc++;
+	while(argv[argc]) {
+	    //printk("argv[%lld]: 0x%llx\n", argc, (u64)argv[argc]);
+	    argc++;
+	}
     }
     //printk("envp = 0x%llx\n", (u64)envp);
     u64 envc = 0;
