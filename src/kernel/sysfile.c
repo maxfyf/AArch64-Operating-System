@@ -136,11 +136,12 @@ define_syscall(dup, int fd)
 
 define_syscall(read, int fd, char *buffer, int size)
 {
-      //printk("syscall read start\n");
+      //printk("syscall read start, fd = %d\n", fd);
     struct file *f = fd2file(fd);
     if (!f || size <= 0 || !user_writeable(buffer, size))
         return -1;
       //printk("syscall read end\n");
+      //for(isize i = 0; i < size; i++) printk("%c", *(buffer + i));
     return file_read(f, buffer, size);
 }
 
@@ -156,17 +157,18 @@ define_syscall(write, int fd, char *buffer, int size)
 
 define_syscall(writev, int fd, struct iovec *iov, int iovcnt)
 {
-      //printk("syscall writev start\n");
+      //printk("syscall writev start, fd = %d\n", fd);
     struct file *f = fd2file(fd);
     struct iovec *p;
     if (!f || iovcnt <= 0 || !user_readable(iov, sizeof(struct iovec) * iovcnt))
         return -1;
-    //printk("user readable\n");
+      //printk("user readable\n");
     usize tot = 0;
     for (p = iov; p < iov + iovcnt; p++) {
         if (!user_readable(p->iov_base, p->iov_len))
             return -1;
 	tot += file_write(f, p->iov_base, p->iov_len);
+	//for(usize i = 0; i < p->iov_len; i++) printk("%c", *((char*)(p->iov_base) + i));
     }
       //printk("syscall writev end\n");
     return tot;
@@ -179,7 +181,7 @@ define_syscall(close, int fd)
     if(!f || !*f) return -1; 
     file_close(*f);
     *f = 0;
-      //printk("syscall close (proc %d): file close\n", thisproc()->pid);
+      //printk("syscall close (proc %d): file close, fd = %d\n", thisproc()->pid, fd);
     /* (Final) TODO END */
     return 0;
 }
@@ -514,13 +516,14 @@ define_syscall(chdir, const char *path)
 
 define_syscall(pipe2, int pipefd[2], int flags)
 {
-
     /* (Final) TODO BEGIN */
+      printk("syscall pipe start\n");
     File *rf, *wf;
     int fd0, fd1;
 
     pipe_alloc(&rf, &wf);
     fd0 = -1;
+      printk("allocating files for pipe\n");
     if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0) {
 	if(fd0 >= 0) *fd2file_p(fd0, true) = 0;
 	file_close(rf);
@@ -531,6 +534,7 @@ define_syscall(pipe2, int pipefd[2], int flags)
     pipefd[0] = fd0;
     pipefd[1] = fd1;
     (void)flags;
+      printk("syscall pipe end\n");
     return 0;
     
     /* (Final) TODO END */

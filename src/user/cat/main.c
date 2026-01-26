@@ -14,6 +14,8 @@ int main(int argc, char *argv[])
 	return 1;
     }
     char *path = argv[1];
+    //char *buf = (char *)malloc(1234);
+    //printf("==== allocated buf 0x%llx\n", (unsigned long long)buf);
     FILE *f = fopen(path, "r");
     if(!f) {
 	printf("cat: cannot open %s\n", path);

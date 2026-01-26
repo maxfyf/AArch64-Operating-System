@@ -2,6 +2,7 @@
 #include <common/string.h>
 #include <kernel/mem.h>
 #include <kernel/pt.h>
+#include <kernel/paging.h>
 #include <kernel/printk.h>
 
 PTEntriesPtr get_pte(struct pgdir *pgdir, u64 va, bool alloc)
@@ -151,7 +152,9 @@ void vmmap(struct pgdir *pd, u64 va, void *ka, u64 flags)
     PTEntriesPtr pte_p = get_pte(pd, va, true);
     ASSERT(pte_p);
     u64 pa = (u64)K2P((u64)ka);
-    *pte_p = pa | flags;
+    u64 pte_flags = PTE_USER_DATA | PTE_VALID;
+    if(flags & ST_RO) pte_flags |= PTE_RO;
+    *pte_p = pa | pte_flags;
     /* (Final) TODO END */
 }
 

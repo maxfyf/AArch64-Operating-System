@@ -38,9 +38,10 @@ void trap_global_handler(UserContext *context)
     case ESR_EC_SVC64: {
 	  //u64 c;
 	  //asm volatile("mrs %0, q0" : "=r"(c));
-          //printk("syscall - %lld, %lld\n", context->x[8], c);
+          //printk("syscall - %lld\n", context->x[8]);
 	  //printk("---- before syscall %lld: elr = 0x%llx, spsr = 0x%llx, pid = %d, q0[1] = 0x%llx, q0[0] = 0x%llx\n", context->x[8], context->elr, context->spsr, thisproc()->pid, thisproc()->ucontext->q0[1], thisproc()->ucontext->q0[0]);
         syscall_entry(context);
+          //printk("syscall - %lld end\n", context->x[8]);
 	  //asm volatile("mrs %0, q0" : "=r"(c));
           //printk("---- after syscall %lld: elr = 0x%llx, spsr = 0x%llx, pid = %d, q0[1] = 0x%llx, q0[0] = 0x%llx\n", context->x[8], context->elr, context->spsr, thisproc()->pid, thisproc()->ucontext->q0[1], thisproc()->ucontext->q0[0]);
     } break;

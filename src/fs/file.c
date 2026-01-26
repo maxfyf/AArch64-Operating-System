@@ -27,9 +27,18 @@ void init_oftable(struct oftable *oftable) {
 void free_oftable(struct oftable *oftable) {
     File **next = oftable->oft;
     File **current;
+    //int cnt = 0;
     while(next) {
+	//printk("page %d\n", cnt);
 	current = next;
-	for(usize i = 0; i < OFT; i++) if(*(current + i)) file_close(*(current + i));
+	for(usize i = 0; i < OFT; i++) if(*(current + i)) {
+	    //printk("oft no %d, ", (int)i);
+	    //printk("addr 0x%llx\n", (u64)*(current + i));
+	    file_close(*(current + i));
+	    //printk("file closed\n");
+	    *(current + i) = 0;
+	}
+	//printk("files closed\n");
 	next = (File**)*(current + OFT);
 	kfree_page(current);
     }

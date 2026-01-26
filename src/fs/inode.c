@@ -186,8 +186,75 @@ static void inode_put(OpContext* ctx, Inode* inode) {
     }
 }
 
+/*static usize multiple_indirect(OpContext* ctx, Inode* inode, u32* indirect_block_no_addr, usize block_no_in_indirect, bool alloc, bool free, bool* modified) {
+    Block* indirect_block = cache->acquire(*indirect_block_no_addr);
+    u32* indirect_addrs = get_addrs(indirect_block);
+    if(block_no_in_indirect >= INODE_NUM_INDIRECT - 1) {
+	if(!indirect_addrs[INODE_NUM_INDIRECT - 1]) {
+	    if(alloc) {
+		ASSERT(ctx);
+		indirect_addrs[INODE_NUM_INDIRECT - 1] = cache->alloc(ctx);
+		*modified = true;
+		inode_sync(ctx, inode, true);
+	    }
+	}
+	usize res = multiple_indirect(ctx, inode, &indirect_addrs[INODE_NUM_INDIRECT - 1], block_no_in_indirect - INODE_NUM_INDIRECT + 1, alloc, free, modified);
+	if(free) {
+	    bool empty = true;
+	    for(usize i = 0; i < INODE_NUM_INDIRECT; i++) {
+		if(indirect_addrs[i]) {
+		    empty = false;
+		    break;
+		}
+	    }
+	    cache->release(indirect_block);
+	    if(empty) {
+		cache->free(ctx, *indirect_block_no_addr);
+		*indirect_block_no_addr = 0;
+		inode_sync(ctx, inode, true);
+	    }
+	}
+	else cache->release(indirect_block);
+	return res;
+    } else {
+	u32* block_no_addr = &(indirect_addrs[block_no_in_indirect]);
+	if(!*block_no_addr && alloc) {
+	    ASSERT(ctx);
+	    *block_no_addr = cache->alloc(ctx);
+	    *modified = true;
+	    cache->sync(ctx, indirect_block);
+	    usize block_no = *block_no_addr;
+	    cache->release(indirect_block);
+	    return block_no;
+	} else if(free) {
+	    ASSERT(ctx && *block_no_addr);
+	    cache->free(ctx, *block_no_addr);
+	    *block_no_addr = 0;
+	    *modified = true;
+	    cache->sync(ctx, indirect_block);
+	    bool empty = true;
+	    for(usize i = 0; i < INODE_NUM_INDIRECT; i++) {
+		if(indirect_addrs[i]) {
+		    empty = false;
+		    break;
+		}
+	    }
+	    cache->release(indirect_block);
+	    if(empty) {
+		cache->free(ctx, *indirect_block_no_addr);
+		*indirect_block_no_addr = 0;
+		inode_sync(ctx, inode, true);
+	    }
+	    return 0;
+	} else {
+	    usize block_no = *block_no_addr;
+	    cache->release(indirect_block);
+	    return block_no;
+	}
+    }
+}*/
 static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, bool alloc, bool free, bool* modified) {
-    ASSERT(block_no_in_inode < INODE_NUM_DIRECT + INODE_NUM_INDIRECT);
+    //ASSERT(block_no_in_inode < INODE_NUM_DIRECT + INODE_NUM_INDIRECT);
     u32* block_no;
     *modified = false;
     if(block_no_in_inode < INODE_NUM_DIRECT) {
@@ -206,7 +273,6 @@ static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, 
 	}
 	return *block_no;
     } else {
-	Block* indirect_block;
 	if(!inode->entry.indirect) {
 	    if(alloc) {
 	        ASSERT(ctx);
@@ -215,8 +281,10 @@ static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, 
                 inode_sync(ctx, inode, true);
 	    }
 	}
-        indirect_block = cache->acquire(inode->entry.indirect);
-        u32* indirect_addrs = get_addrs(indirect_block);
+	//return multiple_indirect(ctx, inode, &(inode->entry.indirect), block_no_in_inode - INODE_NUM_DIRECT, alloc, free, modified);
+
+	Block* indirect_block = cache->acquire(inode->entry.indirect);
+	u32* indirect_addrs = get_addrs(indirect_block);
         block_no = &(indirect_addrs[block_no_in_inode - INODE_NUM_DIRECT]);
 	if(!*block_no && alloc) {
 	    ASSERT(ctx);
@@ -611,7 +679,7 @@ static Inode* namex(const char* path,
         inodes.put(ctx, ip);
         return NULL;
     }
-    //printk("file \"%s\" has inode no = %lld\n", name, ip->inode_no);
+    //printk("file \"%s\" has inode no = %lld (proc %d)\n", name, ip->inode_no, thisproc()->pid);
     /* (Final) TODO END */
     return ip;
 }

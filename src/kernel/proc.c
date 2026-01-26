@@ -192,7 +192,6 @@ NO_RETURN void exit(int code)
     Proc* proc = thisproc();
     if(proc == &root_proc) release_pid_bitmap();
     proc -> exitcode = code;
-    post_sem(&(proc -> parent -> childexit));
     
     if((proc -> children).prev != NULL && (proc -> children).next != NULL) {
         Proc* prev_child, *flag;
@@ -214,11 +213,15 @@ NO_RETURN void exit(int code)
             post_sem(&(root_proc.childexit));
         }
     }
-    free_pgdir(&(proc -> pgdir));
-    free_sections(&(proc -> pgdir));
     
+    release_spinlock(&plock);
     free_oftable(&(proc->oftable));
+    //printk("proc %d exits\n", proc->pid);
+    free_sections(&(proc -> pgdir));
+    free_pgdir(&(proc -> pgdir));
+    post_sem(&(proc -> parent -> childexit));
     
+    acquire_spinlock(&plock);
     acquire_sched_lock();
     sched(ZOMBIE);
 
@@ -277,6 +280,7 @@ int fork()
     //printk("fork start\n");
     Proc *parent = thisproc();
     Proc *child = create_proc();
+    //printk("fork proc %d from %d\n", child->pid, parent->pid);
     set_parent(child, parent);
     //printk("proc basic info ok\n");
 

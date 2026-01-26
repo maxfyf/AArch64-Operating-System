@@ -14,7 +14,6 @@
 #include <fs/file.h>
 #include <fs/inode.h>
 
-//extern int fdalloc(struct file *f);
 u64 proc_entry(void (*entry)(u64), u64 arg);
 void trap_return(u64);
 extern void swtch(KernelContext *new_ctx, KernelContext **old_ctx);
@@ -26,21 +25,20 @@ void assert_valid_addr(struct pgdir *pd, u8 *start, usize length, bool stack)
         usize start0 = (usize)start / PAGE_SIZE * PAGE_SIZE;
         u8 *end = start + length;
         usize end0 = (usize)end / PAGE_SIZE * PAGE_SIZE;
-        PTEntriesPtr pte_p;
-        u8 *p;
+
+	PTEntriesPtr pte_p;
         for(u64 va = start0; va <= end0; va += PAGE_SIZE) {
-	    pte_p = get_pte(pd, start0, true);
-	    //printk("va = %llx, pte_p = %llx\n", va, (u64)pte_p);
-	    if(!PTE_ADDRESS(*pte_p)) {
-	        p = kalloc_page();
-		memset(p, 0, PAGE_SIZE);
-	        //printk("for pt 0x%llx, kalloc pa = 0x%llx for va = 0x%llx\n", (u64)(pd->pt), (u64)p, start0);
-	        *pte_p = K2P(p) | PTE_USER_DATA;
+	    pte_p = get_pte(pd, va, true);
+	    if(!pte_p || !PTE_ADDRESS(*pte_p)) {
+	        void *pa = kalloc_page();
+	        memset(pa, 0, PAGE_SIZE);
+		*pte_p = (u64)K2P((u64)pa) | PTE_USER_DATA | PTE_VALID;
 	    }
         }
     } else {
 	if(get_pte(pd, (u64)start, false) && PTE_ADDRESS(*get_pte(pd, (u64)start, false))) return;
         struct section *st = NULL;
+	acquire_spinlock(&(pd->lock));
         _for_in_list(it, pd->section_head.next) {
             struct section *temp = container_of(it, struct section, stnode);
             if((u64)start >= temp->begin && (u64)start < temp->end) {
@@ -48,6 +46,7 @@ void assert_valid_addr(struct pgdir *pd, u8 *start, usize length, bool stack)
 	        break;
             }
         }
+	release_spinlock(&(pd->lock));
         if(!st) return;
 	//printk("pgdir = 0x%llx", (u64)pd);
 	//printk("section data\n");
@@ -157,6 +156,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
     usize off = ehdr.e_phoff;
     ListNode section_head;
     section_head.prev = section_head.next = NULL;
+    struct section *st;
     //printk("pht num = %d, pht size = %d, entsize = %d\n", ehdr.e_phnum, (int)sizeof(Elf64_Phdr), (int)ehdr.e_phentsize);
     for(usize i = 0; i < ehdr.e_phnum; i++) {
         //printk("pht %llu\n", i);
@@ -166,14 +166,13 @@ int execve(const char *path, char *const argv[], char *const envp[])
 	if(phdr.p_type != PT_LOAD) continue;
         if(phdr.p_memsz < phdr.p_filesz) goto bad;
        
-	struct section *st = (struct section*)kalloc(sizeof(struct section));
+	st = (struct section*)kalloc(sizeof(struct section));
 	memset(st, 0, sizeof(struct section));
 	st->begin = (u64)phdr.p_vaddr;
 	st->end = (u64)(phdr.p_vaddr + phdr.p_memsz);
-	u64 flags = PTE_VALID | PTE_USER_DATA;
+	u64 flags = ST_FILE;
         ASSERT(phdr.p_flags & PF_R);
-        if(phdr.p_flags & PF_W) flags |= PTE_RW;
-        else flags |= PTE_RO;
+        if(!(phdr.p_flags & PF_W)) flags |= ST_RO;
 	st->flags = flags;
 	st->fp = f;
 	file_dup(f);
@@ -183,14 +182,23 @@ int execve(const char *path, char *const argv[], char *const envp[])
 	init_list_node(&(st->stnode));
 	if(section_head.prev && section_head.next) _insert_into_list(section_head.next, &(st->stnode));
 	memcpy(&section_head, &(st->stnode), sizeof(ListNode));
-	/*_for_in_list(it, section_head.next) {
-            struct section *temp = container_of(it, struct section, stnode);
-            printk("section from 0x%llx to 0x%llx\n", (u64)(temp->begin), (u64)(temp->end));
-        }*/
 
 	off += ehdr.e_phentsize;
     }
+    st = (struct section*)kalloc(sizeof(struct section));
+    memset(st, 0, sizeof(struct section));
+    st->begin = USER_HEAP_BOTTOM;
+    st->end = USER_HEAP_BOTTOM;
+    st->flags = ST_FILE | ST_HEAP;
+    st->fp = f;
+    file_dup(f);
+    init_list_node(&(st->stnode));
+    if(section_head.prev && section_head.next) _insert_into_list(section_head.next, &(st->stnode));
+    //memcpy(&section_head, &(st->stnode), sizeof(ListNode));
+
+    acquire_spinlock(&(pd->lock));
     memcpy(&(new_pgdir.section_head), &section_head, sizeof(ListNode));
+    release_spinlock(&(pd->lock));
     inodes.unlock(inode);
     inodes.put(&ctx, inode);
     bcache.end_op(&ctx);
@@ -307,6 +315,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
     p->ucontext->x[2] = envp_ptr;
     for(int i = 3; i < 30; i++) p->ucontext->x[i] = 0;
 
+    //if(p->pid > 7) printk("===== Proc %d: fd0 = 0x%llx, fd1 = 0x%llx\n", p->pid, (u64)*(p->oftable.oft), (u64)*(p->oftable.oft + 1));
     acquire_sched_lock();
     free_sections(pd);
     free_pgdir(pd);
@@ -319,7 +328,6 @@ int execve(const char *path, char *const argv[], char *const envp[])
     p->cwd = cwd;
     file_close(f);
 
-    //swtch(p->kcontext, &prev_kcontext);
     //printk("execve end\n");
     return argc;
 

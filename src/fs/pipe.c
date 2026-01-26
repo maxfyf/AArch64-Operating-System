@@ -68,6 +68,7 @@ bad:
 void pipe_close(Pipe *pi, int writable)
 {
     /* (Final) TODO BEGIN */
+    printk("pipe close starts\n");
     acquire_spinlock(&(pi->lock));
     
     if(writable) {
@@ -80,6 +81,7 @@ void pipe_close(Pipe *pi, int writable)
 
     release_spinlock(&(pi->lock));
     if(!(pi->readopen) && !(pi->writeopen)) kfree(pi);
+    printk("pipe close ok\n");
     /* (Final) TODO END */
 }
 

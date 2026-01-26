@@ -12,7 +12,6 @@
 #include <kernel/pt.h>
 #include <kernel/sched.h>
 
-
 void init_sections(ListNode *section_head) {
     /* (Final) TODO BEGIN */
     (void)section_head;
@@ -21,6 +20,7 @@ void init_sections(ListNode *section_head) {
 
 void free_sections(struct pgdir *pd) {
     /* (Final) TODO BEGIN */
+    acquire_spinlock(&(pd->lock));
     while(pd->section_head.next && pd->section_head.prev) {
         ListNode *node = pd->section_head.next;
         struct section *st = container_of(node, struct section, stnode);
@@ -32,7 +32,24 @@ void free_sections(struct pgdir *pd) {
         }
         kfree(st);
     }
+    release_spinlock(&(pd->lock));
     /* (Final) TODO END */
+}
+
+struct section *get_heap_section(struct pgdir *pd) {
+    acquire_spinlock(&(pd->lock));
+    //printk("lock acquired\n");
+    _for_in_list(it, pd->section_head.next) {
+        struct section *temp = container_of(it, struct section, stnode);
+        if(temp->flags & ST_HEAP) return temp;
+    }
+    return NULL;
+}
+u64 get_htop(struct pgdir *pd) {
+    struct section *heap = get_heap_section(pd);
+    release_spinlock(&(pd->lock));
+    if(heap) return heap->end;
+    else return 0;
 }
 
 u64 sbrk(i64 size) {
@@ -45,9 +62,45 @@ u64 sbrk(i64 size) {
      * 
      * Return the previous heap_end.
      */
+    //printk("sbrk starts, size = 0x%llx\n", size);
+    if(size % PAGE_SIZE) return -1;
+    Proc *p = thisproc();
+    struct pgdir *pd = &(p->pgdir);
 
-    (void)size;
-    return 0;
+    struct section *heap = get_heap_section(pd);
+    ASSERT(heap);
+    u64 prev = heap->end;
+    if(size > 0) {
+        u64 next = prev + size;
+        /*PTEntriesPtr pte_p;
+        u8 *pg;
+        for(u64 va = prev; va < next; va += PAGE_SIZE) {
+            pte_p = get_pte(pd, va, true);
+            if(!PTE_ADDRESS(*pte_p)) {
+                pg = kalloc_page();
+                memset(pg, 0, PAGE_SIZE);
+                *pte_p = K2P(pg) | PTE_USER_DATA;
+            }
+        }*/
+	heap->end = next;
+    } else if(size < 0) {
+	size = -size;
+	u64 next = prev - size;
+	PTEntriesPtr pte_p;
+        u8 *pg;
+        for(u64 va = prev - PAGE_SIZE; va >= next; va -= PAGE_SIZE) {
+            pte_p = get_pte(pd, va, true);
+            if(PTE_ADDRESS(*pte_p)) {
+		pg = (u8*)P2K(PTE_ADDRESS(*pte_p));
+                kfree_page(pg);
+            }
+        }
+        heap->end = next;
+    }
+    release_spinlock(&(pd->lock));
+    //printk("lock released\n");
+    //printk("sbrk ok, returns 0x%llx\n", (u64)prev);
+    return prev;
     /* (Final) TODO END */
 }
 
@@ -73,6 +126,7 @@ int pgfault_handler(u64 iss) {
     struct section *st = NULL;
     //printk("traversing section list start, pd = 0x%llx\n", (u64)pd);
     //printk("first section addr: 0x%llx\n", (u64)(pd->section_head.next));
+    acquire_spinlock(&(pd->lock));
     _for_in_list(it, pd->section_head.next) {
 	//printk("it = 0x%llx\n", (u64)it);
 	struct section *temp = container_of(it, struct section, stnode);
@@ -82,8 +136,11 @@ int pgfault_handler(u64 iss) {
 	    break;
 	}
     }
+    release_spinlock(&(pd->lock));
     //printk("st addr: 0x%llx\n", (u64)st);
     bool is_stack = (addr < USER_STACK_TOP - STACK_GUARD_SIZE && addr >= USER_STACK_TOP - MAX_STACK_SIZE - STACK_GUARD_SIZE);
+    bool is_heap = false;
+    if(st && st->flags & ST_HEAP) is_heap = true;
     if(!st && !is_stack) {
 	//printk("wrong addr\n");
 	p->killed = true;
@@ -100,8 +157,14 @@ int pgfault_handler(u64 iss) {
 		//printk("stack data\n");
 		u64 end = ((u64)addr + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
 		u64 begin = end - PAGE_SIZE;
-		u64 flags = PTE_USER_DATA | PTE_RW;
+		u64 flags = ST_FILE;
                 void *pa = kalloc_page();
+		memset(pa, 0, PAGE_SIZE);
+		vmmap(pd, begin, pa, flags);
+	    } else if(is_heap) {
+		u64 begin = (u64)addr / PAGE_SIZE * PAGE_SIZE;
+		u64 flags = ST_FILE;
+		void *pa = kalloc_page();
 		memset(pa, 0, PAGE_SIZE);
 		vmmap(pd, begin, pa, flags);
 	    } else {

@@ -30,6 +30,8 @@ void syscall_entry(UserContext *context)
     if(id >= NR_SYSCALL) PANIC();
 
     syscall call = (syscall)syscall_table[id];
+    if (id == 214)
+        printk("brk 0: 0x%llx, 1: 0x%llx, 2: 0x%llx, 3: 0x%llx, 4: 0x%llx\n", context->x[0], context->x[1], context->x[2], context->x[3], context->x[4]);
     context -> x[0] = call(context -> x[0], context -> x[1], context -> x[2], context -> x[3], context -> x[4], context -> x[5]);
 }
 

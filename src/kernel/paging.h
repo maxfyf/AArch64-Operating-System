@@ -13,6 +13,7 @@
 
 #define USER_STACK_TOP 0x7ffffffff000ULL
 #define MAX_STACK_SIZE 0x8000000ULL
+#define USER_HEAP_BOTTOM 0x500000ULL
 #define STACK_GUARD_SIZE PAGE_SIZE
 
 struct section {
@@ -32,4 +33,5 @@ int pgfault_handler(u64 iss);
 void init_sections(ListNode *section_head);
 void free_sections(struct pgdir *pd);
 void copy_sections(ListNode *from_head, ListNode *to_head);
+u64 get_htop(struct pgdir *pd);
 u64 sbrk(i64 size);
