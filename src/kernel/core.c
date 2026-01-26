@@ -35,17 +35,11 @@ NO_RETURN void kernel_entry()
 {
     init_filesystem();
 
-    //printk("Hello world! (Core %lld)\n", cpuid());
     // proc_test();
     // vm_test();
     // user_proc_test();
     // io_test();
-
-    /**
-     * (Final) TODO BEGIN 
-     * 
-     * Map init.S to user space and trap_return to run icode.
-     */
+    
     extern char icode[];
     extern char eicode[];
     
@@ -63,17 +57,12 @@ NO_RETURN void kernel_entry()
 
     p->oftable.oft = NULL;
 
-    //printk("First user proc created\n");
-
     start_proc(p, trap_return, 0);
-
-    //printk("First user proc started\n");
 
     while(1) {
 	int id = wait(NULL);
 	(void)id;
     }
-    /* (Final) TODO END */
 }
 
 NO_INLINE NO_RETURN void _panic(const char *file, int line)

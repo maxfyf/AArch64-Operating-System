@@ -127,9 +127,7 @@ void sched(enum procstate new_state)
     ASSERT(next->state == RUNNABLE);
     next->state = RUNNING;
     if (next != this) {
-	//if(next->pid == 6) printk("pgdir of proc 6 = 0x%llx\n", (u64)(next->pgdir.pt));
         attach_pgdir(&next->pgdir);
-	//if(next->pid == 6) printk("sched: ttbr of proc 6 = 0x%llx\n", arch_get_ttbr0());
         if(new_state == ZOMBIE) release_proc_lock();
         swtch(next->kcontext, &this->kcontext);
     }

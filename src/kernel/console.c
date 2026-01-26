@@ -13,14 +13,12 @@ struct console cons;
 
 void console_init()
 {
-    /* (Final) TODO BEGIN */
     init_spinlock(&cons.lock);
     init_sem(&cons.sem, 0);
     memset(&cons.buf, 0, IBUF_SIZE);
     cons.read_idx = 0;
     cons.write_idx = 0;
     cons.edit_idx = 0;
-    /* (Final) TODO END */
 }
 
 void console_putchar(char c) {
@@ -31,33 +29,17 @@ void console_putchar(char c) {
     } else uart_put_char(c);
 }
 
-/**
- * console_write - write to uart from the console buffer.
- * @ip: the pointer to the inode
- * @buf: the buffer
- * @n: number of bytes to write
- */
 isize console_write(Inode *ip, char *buf, isize n)
 {
-    /* (Final) TODO BEGIN */
     ASSERT(ip->entry.type == INODE_DEVICE);
 
     isize i;
     for(i = 0; i < n; i++) uart_put_char(buf[i]);
-    //printk("console write \"%s\", len = %lld\n", buf, i);
     return i;
-    /* (Final) TODO END */
 }
 
-/**
- * console_read - read to the destination from the buffer
- * @ip: the pointer to the inode
- * @dst: the destination
- * @n: number of bytes to read
- */
 isize console_read(Inode *ip, char *dst, isize n)
 {
-    /* (Final) TODO BEGIN */
     ASSERT(ip->entry.type == INODE_DEVICE);
     acquire_spinlock(&cons.lock);
 
@@ -79,17 +61,13 @@ isize console_read(Inode *ip, char *dst, isize n)
 	rem--;
 	if(c == '\n') break;
     }
-    //printk("console read \"%s\", len = %lld\n", dst, n - rem);
 
     release_spinlock(&cons.lock);
     return n - rem;
-    /* (Final) TODO END */
 }
 
 void console_intr(char c)
 {
-    /* (Final) TODO BEGIN */
-    //printk("console intr\n");
     acquire_spinlock(&cons.lock);
 
     if(c == '\r') c = '\n';
@@ -126,5 +104,4 @@ void console_intr(char c)
     }
 
     release_spinlock(&cons.lock);
-    /* (Final) TODO END */
 }

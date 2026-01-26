@@ -60,7 +60,6 @@ static struct timer sched_timer[4];
 
 static void hello(struct timer *t)
 {
-    //printk("CPU %lld: living\n", cpuid());
     t->data++;
     set_cpu_timer(&hello_timer[cpuid()]);
 }
@@ -96,7 +95,6 @@ void set_cpu_on()
     arch_reset_esr();
     init_clock();
     cpus[cpuid()].online = true;
-    //printk("CPU %lld: hello\n", cpuid());
     hello_timer[cpuid()].elapse = 5000;
     hello_timer[cpuid()].handler = hello;
     set_cpu_timer(&hello_timer[cpuid()]);
@@ -108,8 +106,8 @@ void set_cpu_on()
 void set_cpu_off()
 {
     if (!_arch_disable_trap()) 
-    { while(1);
-        //PANIC();
+    {
+	while(1);
     }
     cpus[cpuid()].online = false;
     printk("CPU %lld: stopped\n", cpuid());

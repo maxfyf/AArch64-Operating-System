@@ -26,8 +26,6 @@ struct section {
     u64 end;
     ListNode stnode;
 
-    /* The following fields are for the file-backed sections. */
-
     struct file *fp;
     u64 offset; // Offset in file
     u64 length; // Length of mapped content in file

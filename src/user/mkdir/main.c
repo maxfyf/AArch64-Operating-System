@@ -7,7 +7,6 @@
 
 int main(int argc, char *argv[])
 {
-    /* (Final) TODO BEGIN */
     if(!argc || strcmp(argv[0], "mkdir")) return 1;
 
     if(argc != 2) {
@@ -19,6 +18,5 @@ int main(int argc, char *argv[])
 	printf("mkdir: %s failed to create\n", path);
 	return 1;
     }
-    /* (Final) TODO END */
     return 0;
 }

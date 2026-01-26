@@ -216,7 +216,6 @@ NO_RETURN void exit(int code)
     
     release_spinlock(&plock);
     free_oftable(&(proc->oftable));
-    //printk("proc %d exits\n", proc->pid);
     free_sections(&(proc -> pgdir));
 
     struct vma *v = proc -> vma, *next;
@@ -269,41 +268,20 @@ int kill(int pid)
     return 0;
 }
 
-/*
- * Create a new process copying p as the parent.
- * Sets up stack to return as if from system call.
- */
 void trap_return();
 int fork()
 {
-    /**
-     * (Final) TODO BEGIN
-     * 
-     * 1. Create a new child process.
-     * 2. Copy the parent's memory space.
-     * 3. Copy the parent's trapframe.
-     * 4. Set the parent of the new proc to the parent of the parent.
-     * 5. Set the state of the new proc to RUNNABLE.
-     * 6. Activate the new proc and return its pid.
-     */
-    //printk("fork start\n");
     Proc *parent = thisproc();
     Proc *child = create_proc();
-    //printk("fork proc %d from %d\n", child->pid, parent->pid);
     set_parent(child, parent);
-    //printk("proc basic info ok\n");
 
     init_pgdir(&(child->pgdir));
     copy_pt(&(child->pgdir), &(parent->pgdir));
     memset(&(child->pgdir.section_head), 0, sizeof(ListNode));
     copy_sections(&(parent->pgdir.section_head), &(child->pgdir.section_head));
-    //printk("parent pgdir = 0x%llx, child pgdir = 0x%llx, ttbr = 0x%llx\n", (u64)(parent->pgdir.pt), (u64)(child->pgdir.pt), arch_get_ttbr0());
-    //printk("pgdir ok\n");
 
     memcpy(child->ucontext, parent->ucontext, sizeof(UserContext));
     child->ucontext->x[0] = 0;
-    //memcpy(child->kcontext, parent->kcontext, sizeof(KernelContext));
-    //printk("ucontext ok\n");
 
     File **oftp0 = parent->oftable.oft, **oftp;
     bool first = true;
@@ -320,14 +298,10 @@ int fork()
 	    if(*(oftp0 + i)) {
 		*(oftp + i) = *(oftp0 + i);
 		file_dup(*(oftp0 + i));
-		//printk("fork (proc %d): file dup 0x%llx\n", thisproc()->pid, (u64)*(oftp0 + i));
-		//printk("fork: fd %lld in proc %d's oftable\n", i, child->pid);
 	    }
 	}
 	oftp0 = (File**)*(oftp0 + OFT);
     }
-    //printk("oft of child proc %d addr 0x%llx: 0x%llx\n", child->pid, (u64)child, (u64)(child->oftable.oft));
-    //printk("oftp ok\n");
 
     child->cwd = inodes.share(parent->cwd);
 
@@ -359,7 +333,5 @@ int fork()
     }
 
     start_proc(child, trap_return, 0);
-    //printk("fork end\n");
     return parent->pid;
-    /* (Final) TODO END */
 }

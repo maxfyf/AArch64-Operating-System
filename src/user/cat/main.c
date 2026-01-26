@@ -7,16 +7,13 @@
 
 int main(int argc, char *argv[])
 {
-    /* (Final) TODO BEGIN */
     if(!argv || strcmp(argv[0], "cat")) return 1;
     if(argc != 2) {
 	printf("Usage: cat file_path\n");
 	return 1;
     }
     char *path = argv[1];
-    //printf("fopen starts\n");
     FILE *f = fopen(path, "r");
-    //printf("fopen ok\n");
     if(!f) {
 	printf("cat: cannot open %s\n", path);
 	return 1;
@@ -24,6 +21,5 @@ int main(int argc, char *argv[])
     char ch;
     while ((ch = fgetc(f)) != EOF) putchar(ch);
     fclose(f);
-    /* (Final) TODO END */
     return 0;
 }

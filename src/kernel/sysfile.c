@@ -1,9 +1,3 @@
-//
-// File-system system calls implementation.
-// Mostly argument checking, since we don't trust
-// user code, and calls into file.c and fs.c.
-//
-
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
@@ -39,7 +33,6 @@ struct file **fd2file_p(int fd, bool alloc)
     bool start = true;
     while(true) {
         if(!oftp) {
-	      //printk("oftable is empty in proc %d addr 0x%llx\n", p->pid, (u64)p);
 	    if(!alloc) return NULL;
 	    else {
 		if(start) oftp = prev = p->oftable.oft = (File**)kalloc_page();
@@ -57,40 +50,27 @@ struct file **fd2file_p(int fd, bool alloc)
         fd -= OFT;
     }
 }
-/** 
- * Get the file object by fd. Return null if the fd is invalid.
- */
+
 static struct file *fd2file(int fd)
 {
-    /* (Final) TODO BEGIN */
     File **p = fd2file_p(fd, false);
     if(p) return *p;
     else return NULL;
-    /* (Final) TODO END */
 }
 
-/*
- * Allocate a file descriptor for the given file.
- * Takes over file reference from caller on success.
- */
 int fdalloc(struct file *f)
 {
-    /* (Final) TODO BEGIN */
     for(usize fd = 0; fd < NFILE; fd++) {
         if(!fd2file(fd)) {
-    	      //printk("write fd %lld in proc %d\n", fd, thisproc()->pid);
 	    *fd2file_p(fd, true) = f;
             return (int)fd;
 	}
     }
     return -1;
-    /* (Final) TODO END */
 }
 
 define_syscall(ioctl, int fd, u64 request)
 {
-    // 0x5413 is TIOCGWINSZ (I/O Control to Get the WINdow SIZe, a magic request
-    // to get the stdin terminal size) in our implementation. Just ignore it.
     ASSERT(request == 0x5413);
     (void)fd;
     return 0;
@@ -99,8 +79,6 @@ define_syscall(ioctl, int fd, u64 request)
 define_syscall(mmap, void *addr, int length, int prot, int flags, int fd,
                int offset)
 {
-    /* (Final) TODO BEGIN */
-      //printk("mmap start\n");
     ASSERT(!addr);
     ASSERT(!offset);
 
@@ -124,14 +102,11 @@ define_syscall(mmap, void *addr, int length, int prot, int flags, int fd,
 
     addr = (void*)(v->start);
     release_spinlock(&(v->lock));
-      //printk("mmap ok, returning 0x%llx\n", (u64)addr);
     return (u64)addr;
-    /* (Final) TODO END */
 }
 
 define_syscall(munmap, void *addr, size_t length)
 {
-    /* (Final) TODO BEGIN */
     Proc *p = thisproc();
     struct pgdir *pd = &(p->pgdir);
     struct vma *v = p->vma;
@@ -162,12 +137,10 @@ define_syscall(munmap, void *addr, size_t length)
 	release_spinlock(&(v->lock));
     }
     return 0;
-    /* (Final) TODO END */
 }
 
 define_syscall(dup, int fd)
 {
-      //printk("syscall dup start\n");
     struct file *f = fd2file(fd);
     if (!f)
         return -1;
@@ -175,60 +148,46 @@ define_syscall(dup, int fd)
     file_dup(f);
     if (fd < 0)
         return -1;
-      //printk("syscall dup (proc %d): file dup 0x%llx\n", thisproc()->pid, (u64)f);
-      //printk("syscall dup end\n");
     return fd;
 }
 
 define_syscall(read, int fd, char *buffer, int size)
 {
-      //printk("syscall read start, fd = %d\n", fd);
     struct file *f = fd2file(fd);
     if (!f || size <= 0 || !user_writeable(buffer, size))
         return -1;
-      //printk("syscall read end\n");
-      //for(isize i = 0; i < size; i++) printk("%c", *(buffer + i));
     return file_read(f, buffer, size);
 }
 
 define_syscall(write, int fd, char *buffer, int size)
 {
-      //printk("syscall write start\n");
     struct file *f = fd2file(fd);
     if (!f || size <= 0 || !user_readable(buffer, size))
         return -1;
-      //printk("syscall write end\n");
     return file_write(f, buffer, size);
 }
 
 define_syscall(writev, int fd, struct iovec *iov, int iovcnt)
 {
-      //printk("syscall writev start, fd = %d\n", fd);
     struct file *f = fd2file(fd);
     struct iovec *p;
     if (!f || iovcnt <= 0 || !user_readable(iov, sizeof(struct iovec) * iovcnt))
         return -1;
-      //printk("user readable\n");
     usize tot = 0;
     for (p = iov; p < iov + iovcnt; p++) {
         if (!user_readable(p->iov_base, p->iov_len))
             return -1;
 	tot += file_write(f, p->iov_base, p->iov_len);
-	//for(usize i = 0; i < p->iov_len; i++) printk("%c", *((char*)(p->iov_base) + i));
     }
-      //printk("syscall writev end\n");
     return tot;
 }
 
 define_syscall(close, int fd)
 {
-    /* (Final) TODO BEGIN */
     File **f = fd2file_p(fd, false);
     if(!f || !*f) return -1; 
     file_close(*f);
     *f = 0;
-      //printk("syscall close (proc %d): file close, fd = %d\n", thisproc()->pid, fd);
-    /* (Final) TODO END */
     return 0;
 }
 
@@ -302,19 +261,16 @@ define_syscall(unlinkat, int fd, const char *path, int flag)
 
     inodes.lock(dp);
 
-    // Cannot unlink "." or "..".
     if (strncmp(name, ".", FILE_NAME_MAX_LENGTH) == 0 ||
         strncmp(name, "..", FILE_NAME_MAX_LENGTH) == 0)
         goto bad;
 
     usize inumber = inodes.lookup(dp, name, &off);
-    //printk("-- unlink 1\n");
     if (inumber == 0)
         goto bad;
     ip = inodes.get(inumber);
     inodes.lock(ip);
 
-    //printk("-- unlink 2\n");
     if (ip->entry.num_links < 1)
         PANIC();
     if (ip->entry.type == INODE_DIRECTORY && !isdirempty(ip)) {
@@ -323,16 +279,13 @@ define_syscall(unlinkat, int fd, const char *path, int flag)
         goto bad;
     }
 
-    //printk("-- unlink 3\n");
     memset(&de, 0, sizeof(de));
     if (inodes.write(&ctx, dp, (u8 *)&de, off, sizeof(de)) != sizeof(de))
         PANIC();
     if (ip->entry.type == INODE_DIRECTORY) {
-        //printk("-- unlink dp\n");
         dp->entry.num_links--;
         inodes.sync(&ctx, dp, true);
     }
-    //printk("-- unlink 4\n");
     inodes.unlock(dp);
     inodes.put(&ctx, dp);
     ip->entry.num_links--;
@@ -343,35 +296,15 @@ define_syscall(unlinkat, int fd, const char *path, int flag)
     return 0;
 
 bad:
-    //printk("-- unlink failed\n");
     inodes.unlock(dp);
     inodes.put(&ctx, dp);
     bcache.end_op(&ctx);
     return -1;
 }
 
-/**
-    @brief create an inode at `path` with `type`.
-
-    If the inode exists, just return it.
-
-    If `type` is directory, you should also create "." and ".." entries and link
-   them with the new inode.
-
-    @note BE careful of handling error! You should clean up ALL the resources
-   you allocated and free ALL acquired locks when error occurs. e.g. if you
-   allocate a new inode "/my/dir", but failed to create ".", you should free the
-   inode "/my/dir" before return.
-
-    @see `nameiparent` will find the parent directory of `path`.
-
-    @return Inode* the created inode, or NULL if failed.
- */
 Inode *create(const char *path, short type, short major, short minor,
               OpContext *ctx)
 {
-    /* (Final) TODO BEGIN */
-    //printk("create start\n");
     Inode *parent, *child;
     usize child_no;
     char name[FILE_NAME_MAX_LENGTH];
@@ -379,20 +312,15 @@ Inode *create(const char *path, short type, short major, short minor,
     inodes.lock(parent);
     child_no = inodes.lookup(parent, name, NULL);
     if(child_no) {
-	//printk("child found\n");
 	inodes.unlock(parent);
 	inodes.put(ctx, parent);
 	child = inodes.get(child_no);
 	inodes.lock(child);
-	//printk("return\n");
 	if(type == INODE_REGULAR && (child->entry.type == INODE_REGULAR || child->entry.type == INODE_DEVICE)) return child;
-	//printk("return1\n");
 	inodes.unlock(child);
 	inodes.put(ctx, child);
-	//printk("return2\n");
 	return NULL;
     }
-    //printk("aa\n");
     child_no = inodes.alloc(ctx, (InodeType)type);
     child = inodes.get(child_no);
     inodes.lock(child);
@@ -401,7 +329,6 @@ Inode *create(const char *path, short type, short major, short minor,
     child->entry.num_links = 1;
     inodes.sync(ctx, child, true);
     
-    //printk("bb\n");
     usize index = 0, index1 = 0, index2 = 0;
     if(type == INODE_DIRECTORY) {
 	index1 = inodes.insert(ctx, child, ".", child_no);
@@ -417,21 +344,17 @@ Inode *create(const char *path, short type, short major, short minor,
 	inodes.put(ctx, parent);
 	return NULL;
     }
-   // printk("cc\n");
     if(type == INODE_DIRECTORY) {
 	parent->entry.num_links++;
 	inodes.sync(ctx, parent, true);
     }
     inodes.unlock(parent);
     inodes.put(ctx, parent);
-    //printk("create end\n");
-    /* (Final) TODO END */
     return child;
 }
 
 define_syscall(openat, int dirfd, const char *path, int omode)
 {
-      //printk("syscall openat start, path = \"%s\"\n", path);
     int fd;
     struct file *f;
     Inode *ip;
@@ -447,31 +370,22 @@ define_syscall(openat, int dirfd, const char *path, int omode)
     OpContext ctx;
     bcache.begin_op(&ctx);
     if (omode & O_CREAT) {
-        // FIXME: Support acl mode.
         ip = create(path, INODE_REGULAR, 0, 0, &ctx);
         if (ip == 0) {
-	    //printk("ending op\n");
             bcache.end_op(&ctx);
-	    //printk("end op ok\n");
             return -1;
         }
     } else {
-	  //printk("find file\n");
         if ((ip = namei(path, &ctx)) == 0) {
-	      //printk("file not found\n");
             bcache.end_op(&ctx);
-	      //printk("returning\n");
             return -1;
         }
-	  //printk("file found, inode no %lld\n", ip->inode_no);
         inodes.lock(ip);
     }
 
-      //printk("-------alloc file starts\n");
     if ((f = file_alloc()) == 0 || (fd = fdalloc(f)) < 0) {
         if (f) {
             file_close(f);
-	      //printk("syscall openat (proc %d): file close\n", thisproc()->pid);
 	}
         inodes.unlock(ip);
         inodes.put(&ctx, ip);
@@ -487,8 +401,6 @@ define_syscall(openat, int dirfd, const char *path, int omode)
     f->readable = !(omode & O_WRONLY);
     f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
 
-      printk("open: f = 0x%llx, %d\n", (u64)f, f->writable);
-      //printk("syscall openat end, fd = %d\n", fd);
     return fd;
 }
 
@@ -519,7 +431,6 @@ define_syscall(mkdirat, int dirfd, const char *path, int mode)
 
 define_syscall(mknodat, int dirfd, const char *path, mode_t mode, dev_t dev)
 {
-      //printk("syscall mknodat start\n");
     (void)mode;
     Inode *ip;
     if (!user_strlen(path, 256))
@@ -541,18 +452,11 @@ define_syscall(mknodat, int dirfd, const char *path, mode_t mode, dev_t dev)
     inodes.unlock(ip);
     inodes.put(&ctx, ip);
     bcache.end_op(&ctx);
-      //printk("mknodat end\n");
     return 0;
 }
 
 define_syscall(chdir, const char *path)
 {
-    /**
-     * (Final) TODO BEGIN 
-     * 
-     * Change the cwd (current working dictionary) of current process to 'path'.
-     * You may need to do some validations.
-     */
     Inode *ip;
     Proc *p = thisproc();
     OpContext ctx;
@@ -576,19 +480,15 @@ define_syscall(chdir, const char *path)
 	printk("sys_chdir: path not found\n");
 	return -1;
     }
-    /* (Final) TODO END */
 }
 
 define_syscall(pipe2, int pipefd[2], int flags)
 {
-    /* (Final) TODO BEGIN */
-      printk("syscall pipe start\n");
     File *rf, *wf;
     int fd0, fd1;
 
     pipe_alloc(&rf, &wf);
     fd0 = -1;
-      printk("allocating files for pipe\n");
     if((fd0 = fdalloc(rf)) < 0 || (fd1 = fdalloc(wf)) < 0) {
 	if(fd0 >= 0) *fd2file_p(fd0, true) = 0;
 	file_close(rf);
@@ -599,8 +499,6 @@ define_syscall(pipe2, int pipefd[2], int flags)
     pipefd[0] = fd0;
     pipefd[1] = fd1;
     (void)flags;
-      printk("syscall pipe end\n");
     return 0;
     
-    /* (Final) TODO END */
 }

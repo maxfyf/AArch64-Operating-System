@@ -186,75 +186,7 @@ static void inode_put(OpContext* ctx, Inode* inode) {
     }
 }
 
-/*static usize multiple_indirect(OpContext* ctx, Inode* inode, u32* indirect_block_no_addr, usize block_no_in_indirect, bool alloc, bool free, bool* modified) {
-    Block* indirect_block = cache->acquire(*indirect_block_no_addr);
-    u32* indirect_addrs = get_addrs(indirect_block);
-    if(block_no_in_indirect >= INODE_NUM_INDIRECT - 1) {
-	if(!indirect_addrs[INODE_NUM_INDIRECT - 1]) {
-	    if(alloc) {
-		ASSERT(ctx);
-		indirect_addrs[INODE_NUM_INDIRECT - 1] = cache->alloc(ctx);
-		*modified = true;
-		inode_sync(ctx, inode, true);
-	    }
-	}
-	usize res = multiple_indirect(ctx, inode, &indirect_addrs[INODE_NUM_INDIRECT - 1], block_no_in_indirect - INODE_NUM_INDIRECT + 1, alloc, free, modified);
-	if(free) {
-	    bool empty = true;
-	    for(usize i = 0; i < INODE_NUM_INDIRECT; i++) {
-		if(indirect_addrs[i]) {
-		    empty = false;
-		    break;
-		}
-	    }
-	    cache->release(indirect_block);
-	    if(empty) {
-		cache->free(ctx, *indirect_block_no_addr);
-		*indirect_block_no_addr = 0;
-		inode_sync(ctx, inode, true);
-	    }
-	}
-	else cache->release(indirect_block);
-	return res;
-    } else {
-	u32* block_no_addr = &(indirect_addrs[block_no_in_indirect]);
-	if(!*block_no_addr && alloc) {
-	    ASSERT(ctx);
-	    *block_no_addr = cache->alloc(ctx);
-	    *modified = true;
-	    cache->sync(ctx, indirect_block);
-	    usize block_no = *block_no_addr;
-	    cache->release(indirect_block);
-	    return block_no;
-	} else if(free) {
-	    ASSERT(ctx && *block_no_addr);
-	    cache->free(ctx, *block_no_addr);
-	    *block_no_addr = 0;
-	    *modified = true;
-	    cache->sync(ctx, indirect_block);
-	    bool empty = true;
-	    for(usize i = 0; i < INODE_NUM_INDIRECT; i++) {
-		if(indirect_addrs[i]) {
-		    empty = false;
-		    break;
-		}
-	    }
-	    cache->release(indirect_block);
-	    if(empty) {
-		cache->free(ctx, *indirect_block_no_addr);
-		*indirect_block_no_addr = 0;
-		inode_sync(ctx, inode, true);
-	    }
-	    return 0;
-	} else {
-	    usize block_no = *block_no_addr;
-	    cache->release(indirect_block);
-	    return block_no;
-	}
-    }
-}*/
 static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, bool alloc, bool free, bool* modified) {
-    //ASSERT(block_no_in_inode < INODE_NUM_DIRECT + INODE_NUM_INDIRECT);
     u32* block_no;
     *modified = false;
     if(block_no_in_inode < INODE_NUM_DIRECT) {
@@ -281,7 +213,6 @@ static usize check_block(OpContext* ctx, Inode* inode, usize block_no_in_inode, 
                 inode_sync(ctx, inode, true);
 	    }
 	}
-	//return multiple_indirect(ctx, inode, &(inode->entry.indirect), block_no_in_inode - INODE_NUM_DIRECT, alloc, free, modified);
 
 	Block* indirect_block = cache->acquire(inode->entry.indirect);
 	u32* indirect_addrs = get_addrs(indirect_block);
@@ -353,37 +284,23 @@ static usize inode_read(Inode* inode, u8* dest, usize offset, usize count) {
     ASSERT(end <= entry->num_bytes);
     ASSERT(offset <= end);
 
-    //printk("read inode no %lld, offset = 0x%llx, len = 0x%llx\n", inode->inode_no, offset, count);
-    //printk("read start\n");
     usize block_no;
     Block* block;
     usize len = count;
     usize rem = BLOCK_SIZE - (offset % BLOCK_SIZE);
     bool modified;
-    //printk("entering loop\n");
     while(rem < count) {
         block_no = _inode_map(NULL, inode, end - count, &modified);
-	//printk("read block no %llu\n", block_no);
 	block = cache->acquire(block_no);
 	memcpy(dest + len - count, block->data + BLOCK_SIZE - rem, rem);
 	cache->release(block);
 	count -= rem;
 	rem = BLOCK_SIZE;
     }
-    //printk("exiting loop\n");
     block_no = _inode_map(NULL, inode, end - count, &modified);
-    //printk("read final block no %llu\n", block_no);
     block = cache->acquire(block_no);
     memcpy(dest + len - count, block->data + BLOCK_SIZE - rem, count);
     cache->release(block);
-    /*printk("read data: \n");
-    for(usize i = 0; i < len; i += 16) {
-        printk("0x%llx:    ", i);
-        for(usize j = 0; j < 16; j++) printk("%x ", *(dest + i + j));
-        printk("\n");
-    }
-    printk("\n==========================================\n");*/
-    //printk("read end\n");
     return len;
 }
 
@@ -429,7 +346,6 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
     InodeEntry* entry = &inode->entry;
     ASSERT(entry->type == INODE_DIRECTORY);
 
-    //printk("inode lookup start\n");
     usize block_no_in_inode;
     usize block_no;
     Block* block;
@@ -447,16 +363,12 @@ static usize inode_lookup(Inode* inode, const char* name, usize* index) {
     for(block_no_in_inode = 0; block_no_in_inode < INODE_NUM_DIRECT + ((entry->indirect) ? INODE_NUM_INDIRECT : 0); block_no_in_inode++) {
         block_no = check_block(NULL, inode, block_no_in_inode, false, false, &modified);
 	if(!block_no) continue;
-	//printk("block_no_in_inode = %lld, block_no = %lld\n", block_no_in_inode, block_no);
         block = cache->acquire(block_no);
-	//printk("cache acquired\n");
         for(offset_in_block = 0; offset_in_block < BLOCK_SIZE / sizeof(DirEntry); offset_in_block++) {
 	    dir_ent = (DirEntry*)(block->data) + offset_in_block;
 	    inode_no = dir_ent->inode_no;
-	    //printk("inode_no = %lld\n", inode_no);
 	    if(!inode_no) continue;
 	    file_name = dir_ent->name;
-	    //printk("file_name = \"%s\"\n", file_name);
 	    if(strlen(file_name) == strlen(name) && !strncmp(file_name, name, strlen(name))) {
 		file_found = true;
 		break;
@@ -577,20 +489,6 @@ InodeTree inodes = {
     .remove = inode_remove,
 };
 
-/**
-    @brief read the next path element from `path` into `name`.
-    
-    @param[out] name next path element.
-
-    @return const char* a pointer offseted in `path`, without leading `/`. If no
-    name to remove, return NULL.
-
-    @example 
-    skipelem("a/bb/c", name) = "bb/c", setting name = "a",
-    skipelem("///a//bb", name) = "bb", setting name = "a",
-    skipelem("a", name) = "", setting name = "a",
-    skipelem("", name) = skipelem("////", name) = NULL, not setting name.
- */
 static const char* skipelem(const char* path, char* name) {
     const char* s;
     int len;
@@ -614,56 +512,29 @@ static const char* skipelem(const char* path, char* name) {
     return path;
 }
 
-/**
-    @brief look up and return the inode for `path`.
-
-    If `nameiparent`, return the inode for the parent and copy the final
-    path element into `name`.
-    
-    @param path a relative or absolute path. If `path` is relative, it is
-    relative to the current working directory of the process.
-
-    @param[out] name the final path element if `nameiparent` is true.
-
-    @return Inode* the inode for `path` (or its parent if `nameiparent` is true), 
-    or NULL if such inode does not exist.
-
-    @example
-    namex("/a/b", false, name) = inode of b,
-    namex("/a/b", true, name) = inode of a, setting name = "b",
-    namex("/", true, name) = NULL (because "/" has no parent!)
- */
 static Inode* namex(const char* path,
                     bool nameiparent,
                     char* name,
                     OpContext* ctx) {
-    /* (Final) TODO BEGIN */
     Inode *ip, *next;
     usize next_no;
     
-    //printk("namex(\"%s\", %d)\n", path, nameiparent);
     if (*path == '/') ip = inodes.root;
     else ip = inodes.share(thisproc()->cwd);
     
-    //printk("start from inode no %lld\n", ip->inode_no);
-
     while ((path = skipelem(path, name))) {
         inodes.lock(ip);
         
-	//printk("remaining path: \"%s\"\nname: \"%s\"\n\n", path, name);
         if (ip->entry.type != INODE_DIRECTORY) {
-	    //printk("parent not a directory\n");
             inodes.unlock(ip);
             inodes.put(ctx, ip);
             return NULL;
         }
         if (nameiparent && *path == '\0') {
-	    //printk("nameiparent end\n");
             inodes.unlock(ip);
             return ip;
         }
 	if (!(next_no = inodes.lookup(ip, name, NULL))) {
-	    //printk("file not found\n");
             inodes.unlock(ip);
             inodes.put(ctx, ip);
             return NULL;
@@ -679,8 +550,6 @@ static Inode* namex(const char* path,
         inodes.put(ctx, ip);
         return NULL;
     }
-    //printk("file \"%s\" has inode no = %lld (proc %d)\n", name, ip->inode_no, thisproc()->pid);
-    /* (Final) TODO END */
     return ip;
 }
 
@@ -693,11 +562,6 @@ Inode* nameiparent(const char* path, char* name, OpContext* ctx) {
     return namex(path, true, name, ctx);
 }
 
-/**
-    @brief get the stat information of `ip` into `st`.
-    
-    @note the caller must hold the lock of `ip`.
- */
 void stati(Inode* ip, struct stat* st) {
     st->st_dev = 1;
     st->st_ino = ip->inode_no;

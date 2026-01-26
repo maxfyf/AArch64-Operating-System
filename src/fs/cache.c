@@ -7,62 +7,20 @@
 #include <kernel/proc.h>
 #include <kernel/sched.h>
 
-/**
-    @brief the private reference to the super block.
-
-    @note we need these two variables because we allow the caller to
-            specify the block device and super block to use.
-            Correspondingly, you should NEVER use global instance of
-            them, e.g. `get_super_block`, `block_device`
-
-    @see init_bcache
- */
 static const SuperBlock *sblock;
 
-/**
-    @brief the reference to the underlying block device.
- */
 static const BlockDevice *device; 
 
-/**
-    @brief global lock for block cache.
-
-    Use it to protect anything you need.
-
-    e.g. the list of allocated blocks, etc.
- */
 static SpinLock lock;
 
 static usize cached_block_num;
 static usize data_start;
 
-/**
-    @brief the list of all allocated in-memory block.
-
-    We use a linked list to manage all allocated cached blocks.
-
-    You can implement your own data structure if you like better performance.
-
-    @see Block
- */
 static ListNode head;
 
 static LogHeader header; // in-memory copy of log header block.
 static Block* log_header_block;
 
-/**
-    @brief a struct to maintain other logging states.
-    
-    You may wonder where we store some states, e.g.
-    
-    * how many atomic operations are running?
-    * are we checkpointing?
-    * how to notify `end_op` that a checkpoint is done?
-
-    Put them here!
-
-    @see cache_begin_op, cache_end_op, cache_sync
- */
 struct {
     usize atom_op_cnt;
     usize commit_cnt;
@@ -73,40 +31,22 @@ struct {
 
 static usize data_block_bitmap_num;
 
-// read the content from disk.
 static INLINE void device_read(Block *block) {
-    //printk("------ CPU %lld is reading block %d\n",cpuid(), (u32)block->block_no); 
     device->read(block->block_no + lba_sector, block->data);
-    /*printk("data in block no %lld:\n", block->block_no);
-    for(usize i = 0; i < BLOCK_SIZE; i += 16) {
-        printk("0x%llx:    ", i);
-        for(usize j = 0; j < 16; j++) printk("%x ", block->data[i + j]);
-        printk("\n");
-    }
-    printk("\n==========================================\n");*/
-
-    //printk("======done\n");
 }
 
-// write the content back to disk.
 static INLINE void device_write(Block *block) {
-    //printk("------ CPU %lld is writing block %d\n",cpuid(), (u32)block->block_no); 
-    //printk("block addr = 0x%llx, src addr from 0x%llx to 0x%llx\n", (u64)block, (u64)(block->data), (u64)(block->data) + BLOCK_SIZE - 1);
     device->write(block->block_no + lba_sector, block->data);
-    //printk("======done\n");
 }
 
-// read log header from disk.
 static INLINE void read_header() {
     device->read(sblock->log_start + lba_sector, (u8 *)&header);
 }
 
-// write log header back to disk.
 static INLINE void write_header() {
     device->write(sblock->log_start + lba_sector, (u8 *)&header);
 }
 
-// initialize a block struct.
 static void init_block(Block *block) {
     block->block_no = 0;
     init_list_node(&block->node);
@@ -118,26 +58,11 @@ static void init_block(Block *block) {
     memset(block->data, 0, sizeof(block->data));
 }
 
-// see `cache.h`.
 static usize get_num_cached_blocks() {
     return cached_block_num;
 }
 
-// see `cache.h`.
 static Block *cache_acquire(usize block_no) {
-    /*
-    Block *block = (Block*)kalloc(sizeof(Block));
-    init_block(block);
-    block->block_no = block_no;
-    init_list_node(&(block->node));
-    block->acquired = true;
-    printk("---- read block %d ----\n", (u32)block_no);
-    device_read(block);
-    printk("---- read done\n");
-    block->valid = true;
-    head = block->node;
-    return block;
-    */
     if(block_no == sblock->log_start) {
 	log_header_block->acquired = true;
 	return log_header_block;
@@ -157,7 +82,6 @@ static Block *cache_acquire(usize block_no) {
     }
     if(block == NULL) {
 	if(cached_block_num >= EVICTION_THRESHOLD) {
-	    //printk("---- free cached block ----\n");
             Block* evicted_block = NULL;
             mark = sblock->num_data_blocks;
             _for_in_list(it, head.next) {
@@ -182,7 +106,6 @@ static Block *cache_acquire(usize block_no) {
         }
 
 	block = (Block*)kalloc(sizeof(Block));
-	//printk("=========== cached_block_num = %lld, block_no = %lld, block = %llx\n", cached_block_num, block_no, (u64)block);
 	block->timestamp = cached_block_num;
 	cached_block_num++;
         init_block(block);
@@ -212,7 +135,6 @@ static Block *cache_acquire(usize block_no) {
     return block;
 }
 
-// see `cache.h`.
 static void cache_release(Block *block) {
     if(block == log_header_block) {
 	log_header_block->acquired = false;
@@ -223,7 +145,6 @@ static void cache_release(Block *block) {
     post_sem(&(block->lock));
 }
 
-// see `cache.h`.
 void init_bcache(const SuperBlock *_sblock, const BlockDevice *_device) {
     sblock = _sblock;
     device = _device;
@@ -237,7 +158,6 @@ void init_bcache(const SuperBlock *_sblock, const BlockDevice *_device) {
     log.checkpointing = false;
     init_sem(&(log.sem), 0);
     log_header_block = (Block*)kalloc(sizeof(Block));
-    //printk("=========== log header block = %llx\n", (u64)log_header_block);
 
     init_block(log_header_block);
     log_header_block->block_no = sblock->log_start;
@@ -246,7 +166,6 @@ void init_bcache(const SuperBlock *_sblock, const BlockDevice *_device) {
     LogHeader* header_ptr = (LogHeader*)(log_header_block->data);
     header = *header_ptr;
     if(header.num_blocks != 0) {
-	//printk("======= header.num_blocks != 0\n");
 	log.checkpointing = true;
 	Block *block, *log_block;
         for(usize i = 0; i < header.num_blocks; i++) {
@@ -267,13 +186,11 @@ void init_bcache(const SuperBlock *_sblock, const BlockDevice *_device) {
     data_start = sblock->bitmap_start + data_block_bitmap_num;
 }
 
-// see `cache.h`.
 static void cache_begin_op(OpContext *ctx) {
     ASSERT(ctx);
     acquire_spinlock(&lock);
     while(log.checkpointing || log.rm < OP_MAX_NUM_BLOCKS) {
 	release_spinlock(&lock);
-	//printk("************wait sem in begin op\n");
 	wait_sem(&(log.sem));
 	acquire_spinlock(&lock);
     }
@@ -287,7 +204,6 @@ static void cache_begin_op(OpContext *ctx) {
     release_spinlock(&lock);
 }
 
-// see `cache.h`.
 static void cache_sync(OpContext *ctx, Block *block) {
     if(ctx == NULL) {
 	device_write(block);
@@ -324,11 +240,9 @@ static void cache_sync(OpContext *ctx, Block *block) {
     release_spinlock(&lock);
 }
 
-// see `cache.h`.
 static void cache_end_op(OpContext *ctx) {
     ASSERT(ctx);
 
-    //printk("end op\n");
     Block *block, *log_block;
     usize mark = 0;
     for(usize i = 0; i < OP_MAX_NUM_BLOCKS - ctx->rm; i++) {
@@ -347,22 +261,17 @@ static void cache_end_op(OpContext *ctx) {
 	cache_release(block);
 	cache_release(log_block);
     }
-    //printk("writing into log blocks ok\n");
     acquire_spinlock(&lock);
     log.rm += OP_MAX_NUM_BLOCKS - ctx->new_block_cnt;
     log.commit_cnt++;
     release_spinlock(&lock);
-    //printk("update log ok\n");
     
     if(log.commit_cnt == log.atom_op_cnt) {
-	//printk("checkpoint start\n");
 	acquire_spinlock(&lock);
 	log.checkpointing = true;
 	memcpy(log_header_block->data, &header, sizeof(LogHeader));
 	release_spinlock(&lock);
-	//printk("device write start\n");
 	device_write(log_header_block);
-        //printk("device write ok\n");
 	for(usize i = 0; i < header.num_blocks; i++) {
             log_block = cache_acquire(sblock->log_start + 1 + i);
 	    block = cache_acquire(header.block_no[i]);
@@ -385,11 +294,9 @@ static void cache_end_op(OpContext *ctx) {
 	log.rm = LOG_MAX_SIZE - 1;
 	log.checkpointing = false;
         release_spinlock(&lock);
-	//printk("checkpoint ok\n");
     }
 }
 
-// see `cache.h`.
 static usize cache_alloc(OpContext *ctx) {
     ASSERT(ctx);
     BitmapCell* bitmap = NULL;
@@ -419,7 +326,6 @@ static usize cache_alloc(OpContext *ctx) {
     return data_block_no;
 }
 
-// see `cache.h`.
 static void cache_free(OpContext *ctx, usize block_no) {
     ASSERT(ctx);
     BitmapCell* bitmap;

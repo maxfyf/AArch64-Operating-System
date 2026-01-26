@@ -8,7 +8,6 @@
 
 void init_pipe(Pipe *pi)
 {
-    /* (Final) TODO BEGIN */
     init_spinlock(&(pi->lock));
     init_sem(&(pi->rlock), 0);
     init_sem(&(pi->wlock), 0);
@@ -17,36 +16,30 @@ void init_pipe(Pipe *pi)
     pi->nwrite = 0;
     pi->readopen = 1;
     pi->writeopen = 1;
-    /* (Final) TODO END */
 }
 
 void init_read_pipe(File *readp, Pipe *pipe)
 {
-    /* (Final) TODO BEGIN */
     readp->type = FD_PIPE;
     file_dup(readp);
     readp->readable = 1;
     readp->writable = 0;
     readp->pipe = pipe;
     readp->off = 0;
-    /* (Final) TODO END */
 }
 
 void init_write_pipe(File *writep, Pipe *pipe)
 {
-    /* (Final) TODO BEGIN */
     writep->type = FD_PIPE;
     file_dup(writep);
     writep->readable = 0;
     writep->writable = 1;
     writep->pipe = pipe;
     writep->off = 0;
-    /* (Final) TODO END */
 }
 
 int pipe_alloc(File **f0, File **f1)
 {
-    /* (Final) TODO BEGIN */
     Pipe *pi = NULL;
     *f0 = *f1 = NULL;
     if(!(*f0 = file_alloc())) goto bad;
@@ -62,13 +55,10 @@ bad:
     if(*f0) file_close(*f0);
     if(*f1) file_close(*f1);
     return -1;
-    /* (Final) TODO END */
 }
 
 void pipe_close(Pipe *pi, int writable)
 {
-    /* (Final) TODO BEGIN */
-    printk("pipe close starts\n");
     acquire_spinlock(&(pi->lock));
     
     if(writable) {
@@ -81,13 +71,10 @@ void pipe_close(Pipe *pi, int writable)
 
     release_spinlock(&(pi->lock));
     if(!(pi->readopen) && !(pi->writeopen)) kfree(pi);
-    printk("pipe close ok\n");
-    /* (Final) TODO END */
 }
 
 int pipe_write(Pipe *pi, u64 addr, int n)
 {
-    /* (Final) TODO BEGIN */
     Proc *p = thisproc();
     struct pgdir *pd = &(p->pgdir);
     int i = 0;
@@ -113,12 +100,10 @@ int pipe_write(Pipe *pi, u64 addr, int n)
     post_sem(&(pi->rlock));
     release_spinlock(&(pi->lock));
     return i;
-    /* (Final) TODO END */
 }
 
 int pipe_read(Pipe *pi, u64 addr, int n)
 {
-    /* (Final) TODO BEGIN */
     Proc *p = thisproc();
     struct pgdir *pd = &(p->pgdir);
     int i = 0;
@@ -139,5 +124,4 @@ int pipe_read(Pipe *pi, u64 addr, int n)
     post_sem(&(pi->wlock));
     release_spinlock(&(pi->lock));
     return i;
-    /* (Final) TODO END */
 }

@@ -23,7 +23,6 @@ void main()
         extern char edata[], end[];
         memset(edata, 0, (usize)(end - edata));
 
-        /* Initialize interrupt handler. */
         init_interrupt();
 
         uart_init();
@@ -34,28 +33,22 @@ void main()
 
         init_clock_handler();
 
-        /* Initialize kernel memory allocator. */
         kinit();
 
-        /* Initialize syscall. */
         init_syscall();
 
-        /* Initialize sched. */
         init_sched();
 
         virtio_init();
 
-        /* Initialize kernel proc. */
         init_kproc();
 
         smp_init();
 
-        /* Initialize the console. */
         console_init();
 
         arch_fence();
         
-	// Set a flag indicating that the secondary CPUs can start executing.
         boot_secondary_cpus = true;
     } else {
         while (!boot_secondary_cpus)
