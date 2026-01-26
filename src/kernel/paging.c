@@ -107,7 +107,7 @@ u64 sbrk(i64 size) {
 int pgfault_handler(u64 iss) {
     Proc *p = thisproc();
     //printk("Proc %d: page fault, return addr elr = 0x%llx, pgdir = %llx, ttbr = %llx\n", p->pid, p->ucontext->elr, (u64)(p->pgdir.pt), arch_get_ttbr0());
-    struct pgdir *pd = &p->pgdir;
+    struct pgdir *pd = &(p->pgdir);
     u64 addr = arch_get_far(); // Attempting to access this address caused the page fault
 
     //printk("fault addr: 0x%llx\n", addr);
@@ -141,17 +141,22 @@ int pgfault_handler(u64 iss) {
     bool is_stack = (addr < USER_STACK_TOP - STACK_GUARD_SIZE && addr >= USER_STACK_TOP - MAX_STACK_SIZE - STACK_GUARD_SIZE);
     bool is_heap = false;
     if(st && st->flags & ST_HEAP) is_heap = true;
-    if(!st && !is_stack) {
-	//printk("wrong addr\n");
+    /*if(!st && !is_stack) {
+	printk("wrong addr\n");
 	p->killed = true;
 	return -1;
-    } else {
-	switch(dfsc) {
-	case 0x04:
-	case 0x05:
-	case 0x06:
-	case 0x07:
-	case 0x24:
+    } else {*/
+    switch(dfsc) {
+    case 0x04:
+    case 0x05:
+    case 0x06:
+    case 0x07:
+    case 0x24:
+	if(!st && !is_stack) {
+	    //printk("wrong addr\n");
+	    p->killed = true;
+	    return -1;
+	} else {
 	    //printk("page to be allocated\n");
 	    if(is_stack) {
 		//printk("stack data\n");
@@ -159,13 +164,11 @@ int pgfault_handler(u64 iss) {
 		u64 begin = end - PAGE_SIZE;
 		u64 flags = ST_FILE;
                 void *pa = kalloc_page();
-		memset(pa, 0, PAGE_SIZE);
 		vmmap(pd, begin, pa, flags);
 	    } else if(is_heap) {
 		u64 begin = (u64)addr / PAGE_SIZE * PAGE_SIZE;
 		u64 flags = ST_FILE;
 		void *pa = kalloc_page();
-		memset(pa, 0, PAGE_SIZE);
 		vmmap(pd, begin, pa, flags);
 	    } else {
 		//printk("section data\n");
@@ -208,17 +211,26 @@ int pgfault_handler(u64 iss) {
                 if(st->end - st->begin > st->length) clearout(pd, (void*)(st->begin + st->length), st->end - st->begin - st->length);
 	        //printk("bss cleared\n");
 	    }
-	    return 0;
-	case 0x0d:
-	case 0x0e:
-	case 0x0f:
-	    //printk("Permission fault\n");
-	    return 0;
-        default:
-	    //printk("unknown page fault type\n");
-	    p->killed = true;
-	    return -1;
 	}
+	return 0;
+    case 0x0d:
+    case 0x0e:
+    case 0x0f:
+        //printk("Permission fault\n");
+	PTEntriesPtr pte_p = get_pte(pd, addr, false);
+	void *pa = (void*)PTE_ADDRESS(*pte_p);
+	ASSERT(pa);
+	void *prev_ka = (void*)P2K((u64)pa);
+	void *ka = kalloc_page();
+	memcpy(ka, prev_ka, PAGE_SIZE);    // Copy on Write
+	*pte_p = K2P((u64)ka) | (PTE_FLAGS(*pte_p) & ~PTE_RO);
+	kfree_page(prev_ka);
+	//printk("Permission treated\n");
+        return 0;
+    default:
+        //printk("unknown page fault type\n");
+        p->killed = true;
+        return -1;
     }
     /* (Final) TODO END */
 }

@@ -13,6 +13,7 @@ RefCount kalloc_page_cnt;
 
 extern char end[];
 int page_num;
+struct page pages[MAXPAGE];
 int bitmap_len;
 char bitmap[MAPLEN];
 u64 prev_page;
@@ -29,6 +30,7 @@ int max_nodes;
 int node_cnt;
 Node* new_node_ptr;
 void* start;
+void* za = NULL;
 
 u64 left_page_cnt() {
     return PAGE_COUNT - (u64)kalloc_page_cnt.count;
@@ -36,6 +38,7 @@ u64 left_page_cnt() {
 
 void kinit() {
     init_rc(&kalloc_page_cnt);
+    for(int i = 0; i < (int)MAXPAGE; i++) init_rc(&pages[i].ref);
     page_num = (int)(P2N(PHYSTOP) - (P2N((u64)end) - 1));
     bitmap_len = (page_num + 7) >> 3;
     max_nodes = (int)(PAGE_SIZE / sizeof(Node));
@@ -56,6 +59,7 @@ void* unlocked_kalloc_page() {
     bitmap[present_page >> 3] -= 1 << (present_page & 7);
     prev_page = (prev_page + 1) % page_num;
     void* page_ptr = (void*)((u64)start + present_page * PAGE_SIZE);
+    increment_rc(&pages[present_page].ref);
     return page_ptr;
 }
 
@@ -67,11 +71,19 @@ void* kalloc_page() {
     release_spinlock(&memlock);
     return page_ptr;
 }
+void page_dup(void* p) {
+    int present_page = (int)(((u64)p - (u64)start) / PAGE_SIZE);
+    increment_rc(&pages[present_page].ref);
+}
 
 void unlocked_kfree_page(void* p) {
-    decrement_rc(&kalloc_page_cnt);
-    int present_page = (int)(((u64)(p) - (u64)start) / PAGE_SIZE);
-    bitmap[present_page >> 3] += 1 << (present_page & 7);
+    int present_page = (int)(((u64)p - (u64)start) / PAGE_SIZE);
+    decrement_rc(&pages[present_page].ref);
+    if(!pages[present_page].ref.count) {
+        decrement_rc(&kalloc_page_cnt);
+        bitmap[present_page >> 3] += 1 << (present_page & 7);
+	if(p == za) za = NULL;
+    }
 }
 
 void kfree_page(void* p) {
@@ -265,7 +277,7 @@ void kfree(void* ptr) {
 }
 
 void* get_zero_page() {
-    void *p = kalloc_page();
-    memset(p, 0, PAGE_SIZE);
-    return p;
+    if(!za) za = kalloc_page();
+    else page_dup(za);
+    return za;
 }

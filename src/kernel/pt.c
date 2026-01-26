@@ -74,13 +74,17 @@ void copy_pt(struct pgdir *dst, struct pgdir *src)
 			    //printk("dst3 = 0x%llx\n", (u64)dst3);
 			    *(dst2 + k) = (u64)K2P((u64)dst3) | PTE_FLAGS(*((PTEntriesPtr)P2K((u64)src2) + k));
 			    for(usize l = 0; l <= 0x1ff; l++) {
-				PTEntriesPtr dst4, src4 = (PTEntriesPtr)(PTE_ADDRESS(*((PTEntriesPtr)P2K((u64)src3) + l)));
-				if(src4) {
-				    dst4 = (PTEntriesPtr)kalloc_page();
-				    memcpy(dst4, (void*)P2K((u64)src4), PAGE_SIZE);
+				PTEntry pte = *((PTEntriesPtr)P2K((u64)src3) + l);
+				void *pa = (void*)PTE_ADDRESS(pte);
+				if(pa) {
+				    //printk("pa = 0x%llx\n", (u64)pa);
+				    //dst4 = (PTEntriesPtr)kalloc_page();
+				    //memcpy(dst4, (void*)P2K((u64)src4), PAGE_SIZE);
 				    //printk("k-allocated va: 0x%llx\n", (i << 39) + (j << 30) + (k << 21) + (l << 12));
 				    //printk("dst4 = 0x%llx\n", (u64)dst4);
-				    *(dst3 + l) = (u64)K2P((u64)dst4) | PTE_FLAGS(*((PTEntriesPtr)P2K((u64)src3) + l));
+				    *(dst3 + l) = *((PTEntriesPtr)P2K((u64)src3) + l) = pte | PTE_RO;    // Lazy Allocation for fork
+				    //printk("set pte as 0x%llx\n", pte | PTE_RO);
+				    page_dup(pa);
 				}
 			    }
 			}
@@ -199,7 +203,11 @@ int copyout(struct pgdir *pd, void *va, void *p, usize len)
 	//printk("pa: %llx\n", (u64)pa0);
         l = (u64)va0 + PAGE_SIZE - (u64)va;
 	if(l > len) l = len;
-	memcpy((void*)P2K(pa0 + (u64)va - (u64)va0), p, l);
+	if(pa0) memcpy((void*)P2K(pa0 + (u64)va - (u64)va0), p, l);
+	else {
+	    pa0 = kalloc_page();
+	    *pte_p = (u64)K2P((u64)pa0) | PTE_USER_DATA | PTE_VALID;
+	}
 	//printk("memcpy ok\n");
 	len -= l;
 	p += l;
@@ -219,7 +227,11 @@ int clearout(struct pgdir *pd, void *va, usize len) {
         pa0 = (void*)PTE_ADDRESS(*pte_p);
         l = (u64)va0 + PAGE_SIZE - (u64)va;
         if(l > len) l = len;
-        memset((void*)P2K(pa0 + (u64)va - (u64)va0), 0, l);
+	if(pa0) memset((void*)P2K(pa0 + (u64)va - (u64)va0), 0, l);
+	else {    // Lazy Allocation for .bss
+	    pa0 = get_zero_page();
+	    *pte_p = (u64)K2P((u64)pa0) | PTE_USER_DATA | PTE_VALID | PTE_RO;
+	}
         len -= l;
         va = va0 + PAGE_SIZE;
     }

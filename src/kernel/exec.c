@@ -31,7 +31,6 @@ void assert_valid_addr(struct pgdir *pd, u8 *start, usize length, bool stack)
 	    pte_p = get_pte(pd, va, true);
 	    if(!pte_p || !PTE_ADDRESS(*pte_p)) {
 	        void *pa = kalloc_page();
-	        memset(pa, 0, PAGE_SIZE);
 		*pte_p = (u64)K2P((u64)pa) | PTE_USER_DATA | PTE_VALID;
 	    }
         }

@@ -14,6 +14,7 @@ void kinit();
 u64 left_page_cnt();
 
 WARN_RESULT void *kalloc_page();
+void page_dup(void *);
 void kfree_page(void *);
 
 WARN_RESULT void *kalloc(unsigned long long);
