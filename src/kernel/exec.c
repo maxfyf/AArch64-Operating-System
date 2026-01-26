@@ -119,7 +119,7 @@ int execve(const char *path, char *const argv[], char *const envp[])
     }
     f->type = FD_INODE;
     f->readable = true;
-    f->writable = true;
+    f->writable = false;
     f->ip = inode;
     f->off = 0;
     /*if(fdalloc(f) == -1) {
@@ -253,8 +253,13 @@ int execve(const char *path, char *const argv[], char *const envp[])
     }
     //printk("\n");
 
+    u64 aux[4];
     u64 *envp_addrs = (u64*)kalloc((envc + 1) * sizeof(u64));
     u64 *argv_addrs = (u64*)kalloc((argc + 1) * sizeof(u64));
+
+    aux[0] = 6;
+    aux[1] = PAGE_SIZE;
+    aux[2] = aux[3] = 0;
     envp_addrs[envc] = 0;
     for(isize i = envc - 1; i >= 0; i--) {
 	char *env = envp[i];
@@ -280,6 +285,9 @@ int execve(const char *path, char *const argv[], char *const envp[])
     }
     if((argc + envc) & 0x1) sp = (sp >> 4) << 4;
     else sp = (((sp - 8) >> 4) << 4) + 8;
+    sp -= 4 * sizeof(u64);
+    assert_valid_addr(&new_pgdir, (u8*)sp, 4 * sizeof(u64), true);
+    if(copyout(&new_pgdir, (void*)sp, aux, 4 * sizeof(u64)) < 0) goto bad;
     sp -= (envc + 1) * sizeof(u64);
     //sp = (sp >> 4) << 4;
     assert_valid_addr(&new_pgdir, (u8*)sp, (envc + 1) * sizeof(u64), true);
@@ -294,6 +302,9 @@ int execve(const char *path, char *const argv[], char *const envp[])
     //sp = (sp >> 4) << 4;
     assert_valid_addr(&new_pgdir, (u8*)sp, 8, true);
     if(copyout(&new_pgdir, (void*)sp, &argc, 8) < 0) goto bad;
+
+    kfree(argv_addrs);
+    kfree(envp_addrs);
 
     /*printk("\nstack top:\n");
     for(usize i = (usize)(USER_STACK_TOP - STACK_GUARD_SIZE - 8); i >= sp; i -= 8) {

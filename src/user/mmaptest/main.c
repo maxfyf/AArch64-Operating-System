@@ -4,14 +4,16 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <sys/mman.h>
 
+/*
 #define PROT_NONE 0x0
 #define PROT_READ 0x1
 #define PROT_WRITE 0x2
 #define PROT_EXEC 0x4
-
 #define MAP_SHARED 0x01
 #define MAP_PRIVATE 0x02
+*/
 
 #define PGSIZE 4096
 #define BSIZE 512
@@ -20,8 +22,9 @@
 void mmap_test();
 void fork_test();
 char buf[BSIZE];
-
+/*
 #define MAP_FAILED ((char *)-1)
+*/
 
 int main(int argc, char *argv[])
 {
@@ -117,6 +120,7 @@ void mmap_test(void)
     // offset in the file.
     //
     char *p = mmap(0, PGSIZE * 2, PROT_READ, MAP_PRIVATE, fd, 0);
+      printf("mmap p = 0x%llx\n", (unsigned long long)(p));
     if (p == MAP_FAILED)
         err("mmap (1)");
     _v1(p);
@@ -169,6 +173,7 @@ void mmap_test(void)
 
     // check that the mapping still works after close(fd).
     _v1(p);
+    printf("mmap 1\n");
 
     // write the mapped memory.
     for (i = 0; i < PGSIZE * 2; i++)

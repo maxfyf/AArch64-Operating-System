@@ -5,6 +5,7 @@
 #include <common/sem.h>
 #include <common/rbtree.h>
 #include <kernel/pt.h>
+#include <kernel/paging.h>
 #include <fs/file.h>
 #include <fs/inode.h>
 
@@ -45,6 +46,7 @@ typedef struct Proc {
     KernelContext *kcontext;
     struct oftable oftable;
     Inode *cwd;
+    struct vma *vma;
 } Proc;
 
 struct QNode {

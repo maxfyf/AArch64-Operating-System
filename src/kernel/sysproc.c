@@ -31,9 +31,9 @@ define_syscall(pstat) { return (u64)left_page_cnt(); }
 define_syscall(sbrk, i64 size) { return sbrk(size); }
 define_syscall(brk, i64 next) {
     u64 brk;
-    printk("next = 0x%llx\n", next);
+    //printk("next = 0x%llx\n", next);
     brk = sbrk(next ? (next - get_htop(&(thisproc()->pgdir))) : 0);
-    printk("brk = 0x%llx\n", brk);
+    //printk("brk = 0x%llx, *40a178=%llx\n", brk, *((volatile u64*)0x40a178));
     return brk;
 }
 

@@ -100,21 +100,67 @@ define_syscall(mmap, void *addr, int length, int prot, int flags, int fd,
                int offset)
 {
     /* (Final) TODO BEGIN */
-    (void)addr;
-    (void)length;
-    (void)prot;
-    (void)flags;
-    (void)fd;
-    (void)offset;
-    return 0;
+      //printk("mmap start\n");
+    ASSERT(!addr);
+    ASSERT(!offset);
+
+    File *f = fd2file(fd);
+
+    int pte_flag = PTE_USER_DATA | PTE_VALID;
+    if(prot & PROT_WRITE) {
+        if(!(f->writable) && !(flags & MAP_PRIVATE)) return -1;
+	pte_flag |= PTE_RW;
+    } else pte_flag |= PTE_RO;
+    ASSERT(prot & PROT_READ);
+    if(!(f->readable)) return -1;
+
+    struct vma *v = vma_alloc();
+    v->end = v->start + length;
+    v->length = length;
+    v->permission = pte_flag;
+    v->flags = flags;
+    v->file = f;
+    file_dup(f);
+
+    addr = (void*)(v->start);
+    release_spinlock(&(v->lock));
+      //printk("mmap ok, returning 0x%llx\n", (u64)addr);
+    return (u64)addr;
     /* (Final) TODO END */
 }
 
 define_syscall(munmap, void *addr, size_t length)
 {
     /* (Final) TODO BEGIN */
-    (void)addr;
-    (void)length;
+    Proc *p = thisproc();
+    struct pgdir *pd = &(p->pgdir);
+    struct vma *v = p->vma;
+    struct vma *prev = NULL;
+    while(v) {
+	if((u64)addr >= v->start && (u64)addr < v->end) break;
+	prev = v;
+	v = v->next;
+    }
+    if(!v) return -1;
+
+    copyin_file(pd, v, (u64)addr, (usize)length);
+    if((u64)addr == v->start && (u64)addr + length == v->end) {
+	file_close(v->file);
+	if(prev) prev->next = v->next;
+	else p->vma = v->next;
+	kfree(v);
+    } else if((u64)addr == v->start) {
+	acquire_spinlock(&(v->lock));
+	v->start += length;
+	v->length -= length;
+	v->off += length;
+	release_spinlock(&(v->lock));
+    } else {
+	acquire_spinlock(&(v->lock));
+	v->end -= length;
+	v->length -= length;
+	release_spinlock(&(v->lock));
+    }
     return 0;
     /* (Final) TODO END */
 }
@@ -262,11 +308,13 @@ define_syscall(unlinkat, int fd, const char *path, int flag)
         goto bad;
 
     usize inumber = inodes.lookup(dp, name, &off);
+    //printk("-- unlink 1\n");
     if (inumber == 0)
         goto bad;
     ip = inodes.get(inumber);
     inodes.lock(ip);
 
+    //printk("-- unlink 2\n");
     if (ip->entry.num_links < 1)
         PANIC();
     if (ip->entry.type == INODE_DIRECTORY && !isdirempty(ip)) {
@@ -275,13 +323,16 @@ define_syscall(unlinkat, int fd, const char *path, int flag)
         goto bad;
     }
 
+    //printk("-- unlink 3\n");
     memset(&de, 0, sizeof(de));
     if (inodes.write(&ctx, dp, (u8 *)&de, off, sizeof(de)) != sizeof(de))
         PANIC();
     if (ip->entry.type == INODE_DIRECTORY) {
+        //printk("-- unlink dp\n");
         dp->entry.num_links--;
         inodes.sync(&ctx, dp, true);
     }
+    //printk("-- unlink 4\n");
     inodes.unlock(dp);
     inodes.put(&ctx, dp);
     ip->entry.num_links--;
@@ -292,6 +343,7 @@ define_syscall(unlinkat, int fd, const char *path, int flag)
     return 0;
 
 bad:
+    //printk("-- unlink failed\n");
     inodes.unlock(dp);
     inodes.put(&ctx, dp);
     bcache.end_op(&ctx);
@@ -319,6 +371,7 @@ Inode *create(const char *path, short type, short major, short minor,
               OpContext *ctx)
 {
     /* (Final) TODO BEGIN */
+    //printk("create start\n");
     Inode *parent, *child;
     usize child_no;
     char name[FILE_NAME_MAX_LENGTH];
@@ -326,15 +379,20 @@ Inode *create(const char *path, short type, short major, short minor,
     inodes.lock(parent);
     child_no = inodes.lookup(parent, name, NULL);
     if(child_no) {
+	//printk("child found\n");
 	inodes.unlock(parent);
 	inodes.put(ctx, parent);
 	child = inodes.get(child_no);
 	inodes.lock(child);
+	//printk("return\n");
 	if(type == INODE_REGULAR && (child->entry.type == INODE_REGULAR || child->entry.type == INODE_DEVICE)) return child;
+	//printk("return1\n");
 	inodes.unlock(child);
 	inodes.put(ctx, child);
+	//printk("return2\n");
 	return NULL;
     }
+    //printk("aa\n");
     child_no = inodes.alloc(ctx, (InodeType)type);
     child = inodes.get(child_no);
     inodes.lock(child);
@@ -343,6 +401,7 @@ Inode *create(const char *path, short type, short major, short minor,
     child->entry.num_links = 1;
     inodes.sync(ctx, child, true);
     
+    //printk("bb\n");
     usize index = 0, index1 = 0, index2 = 0;
     if(type == INODE_DIRECTORY) {
 	index1 = inodes.insert(ctx, child, ".", child_no);
@@ -358,12 +417,14 @@ Inode *create(const char *path, short type, short major, short minor,
 	inodes.put(ctx, parent);
 	return NULL;
     }
+   // printk("cc\n");
     if(type == INODE_DIRECTORY) {
 	parent->entry.num_links++;
 	inodes.sync(ctx, parent, true);
     }
     inodes.unlock(parent);
     inodes.put(ctx, parent);
+    //printk("create end\n");
     /* (Final) TODO END */
     return child;
 }
@@ -389,14 +450,17 @@ define_syscall(openat, int dirfd, const char *path, int omode)
         // FIXME: Support acl mode.
         ip = create(path, INODE_REGULAR, 0, 0, &ctx);
         if (ip == 0) {
+	    //printk("ending op\n");
             bcache.end_op(&ctx);
+	    //printk("end op ok\n");
             return -1;
         }
     } else {
 	  //printk("find file\n");
         if ((ip = namei(path, &ctx)) == 0) {
-            bcache.end_op(&ctx);
 	      //printk("file not found\n");
+            bcache.end_op(&ctx);
+	      //printk("returning\n");
             return -1;
         }
 	  //printk("file found, inode no %lld\n", ip->inode_no);
@@ -423,6 +487,7 @@ define_syscall(openat, int dirfd, const char *path, int omode)
     f->readable = !(omode & O_WRONLY);
     f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
 
+      printk("open: f = 0x%llx, %d\n", (u64)f, f->writable);
       //printk("syscall openat end, fd = %d\n", fd);
     return fd;
 }

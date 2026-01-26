@@ -79,8 +79,8 @@ static usize inode_alloc(OpContext* ctx, InodeType type) {
 
 static void inode_lock(Inode* inode) {
     ASSERT(inode);
-    if(!(inode->rc.count)) inode = inode_get(inode->inode_no);
     wait_sem(&(inode->lock));
+    if(!(inode->rc.count)) inode = inode_get(inode->inode_no);
 }
 
 static void inode_unlock(Inode* inode) {

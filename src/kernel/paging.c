@@ -5,12 +5,14 @@
 #include <common/string.h>
 #include <fs/block_device.h>
 #include <fs/cache.h>
+#include <fs/inode.h>
 #include <kernel/mem.h>
 #include <kernel/paging.h>
 #include <kernel/printk.h>
 #include <kernel/proc.h>
 #include <kernel/pt.h>
 #include <kernel/sched.h>
+#include <sys/mman.h>
 
 void init_sections(ListNode *section_head) {
     /* (Final) TODO BEGIN */
@@ -139,20 +141,23 @@ int pgfault_handler(u64 iss) {
     release_spinlock(&(pd->lock));
     //printk("st addr: 0x%llx\n", (u64)st);
     bool is_stack = (addr < USER_STACK_TOP - STACK_GUARD_SIZE && addr >= USER_STACK_TOP - MAX_STACK_SIZE - STACK_GUARD_SIZE);
-    bool is_heap = false;
-    if(st && st->flags & ST_HEAP) is_heap = true;
-    /*if(!st && !is_stack) {
-	printk("wrong addr\n");
-	p->killed = true;
-	return -1;
-    } else {*/
+    bool is_heap = (st && (st->flags & ST_HEAP));
+    bool is_vma = false;
+    struct vma *v = p->vma;
+    while(v) {
+	if(v->start <= addr && v->end > addr) {
+	    is_vma = true;
+	    break;
+	}
+	v = v->next;
+    }
     switch(dfsc) {
     case 0x04:
     case 0x05:
     case 0x06:
     case 0x07:
     case 0x24:
-	if(!st && !is_stack) {
+	if(!st && !is_stack && !is_vma) {
 	    //printk("wrong addr\n");
 	    p->killed = true;
 	    return -1;
@@ -170,6 +175,28 @@ int pgfault_handler(u64 iss) {
 		u64 flags = ST_FILE;
 		void *pa = kalloc_page();
 		vmmap(pd, begin, pa, flags);
+	    } else if(is_vma) {
+		printk("vma data\n");
+		if(!v) return -1;
+		u64 begin = addr / PAGE_SIZE * PAGE_SIZE;
+		u64 offset = addr - v->start + v->off;
+		u64 flags = ST_FILE;
+		if(v->permission & PTE_RO) flags |= ST_RO;
+		void *pa = kalloc_page();
+		vmmap(pd, begin, pa, flags);
+
+		if(v->file->type != FD_INODE) return -1;
+		Inode *ip = v->file->ip;
+		if(inodes.read(ip, pa, offset, PAGE_SIZE) != PAGE_SIZE) return -1;
+		printk("begin = 0x%llx, proc = %d\n", begin, p->pid);
+		/*printk("\ncopyout the following content in page fault:\n");
+                for(usize i = (usize)pa; i < (usize)pa + PAGE_SIZE; i += 16) {
+                     printk("0x%llx:    ", i);
+                     for(usize j = 0; j < 16; j++) printk("%x ",*((u8*)i + j));
+                     printk("\n");
+                }
+                printk("\n==========================================\n");
+                */
 	    } else {
 		//printk("section data\n");
 		//printk("section begin addr = 0x%llx, section end addr = 0x%llx\n", st->begin, st->end);
@@ -249,3 +276,57 @@ void copy_sections(ListNode *from_head, ListNode *to_head)
     }
     /* (Final) TODO END */
 }
+
+struct vma *vma_alloc() {
+    printk("vma alloc start\n");
+    struct vma *v = (struct vma*)kalloc(sizeof(struct vma));
+    memset(v, 0, sizeof(struct vma));
+    init_spinlock(&(v->lock));
+
+    acquire_spinlock(&(v->lock));
+    Proc *p = thisproc();
+    struct vma *pv = p->vma;
+    if(!pv) {
+        p->vma = v;
+	v->start = VMA_START;
+	printk("first vma, v start is 0x%llx\n", v->start);
+    } else {
+        while(pv->next) pv = pv->next;
+	pv->next = v;
+	v->start = (pv->end + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE;
+	printk("following vma, v start is 0x%llx\n", v->start);
+    }
+    printk("vma alloc ok\n");
+    return v;
+}
+
+void copyin_file(struct pgdir *pd, struct vma *v, u64 addr, usize len) {
+    bool front, rear;
+    front = (addr == v->start);
+    rear = (addr + len == v->end);
+    ASSERT(front | rear);
+
+    ASSERT(v->file->type == FD_INODE);
+    Inode *ip = v->file->ip;
+    u64 offset = v->off + addr - v->start;
+
+    u64 begin = addr / PAGE_SIZE * PAGE_SIZE;
+    u64 end = (addr + len - 1) / PAGE_SIZE * PAGE_SIZE;
+
+    OpContext ctx;
+    bcache.begin_op(&ctx);
+    u64 l, va = addr;
+    for(u64 va0 = begin; va0 <= end; va0 += PAGE_SIZE) {
+        if(va0 < end) l = va0 + PAGE_SIZE - va;
+        else l = addr + len - va;
+        PTEntriesPtr pte_p = get_pte(pd, va0, false);
+        u64 ka = (u64)P2K(PTE_ADDRESS(*pte_p));
+	printk("copyin_file: file 0x%llx, %d\n", (u64)(v->file), v->file->writable);
+	if(v->file->writable) ASSERT(inodes.write(&ctx, ip, (u8*)ka + (va - va0), offset, l) == l);
+        if(l == PAGE_SIZE || (va0 == begin && front) || (va0 == end && rear)) kfree_page((void*)ka);
+
+        va = va0 + PAGE_SIZE;
+    }
+    bcache.end_op(&ctx);
+}
+

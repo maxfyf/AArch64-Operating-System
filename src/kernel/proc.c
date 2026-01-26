@@ -218,6 +218,15 @@ NO_RETURN void exit(int code)
     free_oftable(&(proc->oftable));
     //printk("proc %d exits\n", proc->pid);
     free_sections(&(proc -> pgdir));
+
+    struct vma *v = proc -> vma, *next;
+    while(v) {
+	next = v->next;
+	file_close(v->file);
+	kfree(v);
+	v = next;
+    }
+
     free_pgdir(&(proc -> pgdir));
     post_sem(&(proc -> parent -> childexit));
     
@@ -321,6 +330,34 @@ int fork()
     //printk("oftp ok\n");
 
     child->cwd = inodes.share(parent->cwd);
+
+    struct vma *v_parent = parent->vma, *v_child = child->vma = NULL;
+    first = true;
+    while(v_parent) {
+	if(first) {
+	    first = false;
+	    child->vma = (struct vma*)kalloc(sizeof(struct vma));
+	    v_child = child->vma;
+	} else {
+	    v_child->next = (struct vma*)kalloc(sizeof(struct vma));
+	    v_child = v_child->next;
+	}
+
+	init_spinlock(&(v_child->lock));
+	acquire_spinlock(&(v_child->lock));
+	v_child->start = v_parent->start;
+	v_child->end = v_parent->end;
+	v_child->length = v_parent->length;
+	v_child->off = v_parent->off;
+	v_child->permission = v_parent->permission;
+	v_child->flags = v_parent->flags;
+	v_child->file = v_parent->file;
+	file_dup(v_child->file);
+	v_child->next = NULL;
+	release_spinlock(&(v_child->lock));
+	v_parent = v_parent->next;
+    }
+
     start_proc(child, trap_return, 0);
     //printk("fork end\n");
     return parent->pid;
